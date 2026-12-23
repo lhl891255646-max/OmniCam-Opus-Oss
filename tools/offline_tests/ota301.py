@@ -3,6 +3,8 @@
 Usage: python tools/offline_tests/ota301.py [module.zip] [--stock path/to/camera_unit_config]
 """
 import argparse
+import hashlib
+import re
 import json
 from pathlib import Path
 import subprocess
@@ -65,6 +67,10 @@ with TemporaryDirectory() as tmp:
 
 payload = Path("module/payload")
 unit = json.loads((payload / "camera_unit_config").read_text())
+guard = Path("app/src/main/java/local/jiege/hook/guard/UnmountedGuard.java").read_text()
+expected, = re.findall(r'GR_CONFIG_SHA256 = "([0-9a-f]{64})";', guard)
+assert hashlib.sha256((payload / "camera_unit_config").read_bytes()).hexdigest() == expected
+
 assert unit["mode_operation_mode"]["gr_mode"] == "8009"
 for repo_key in ("mode_type_list", "mode_operation_mode", "feature_operation_mode", "capture_stream_number"):
     assert "retro_camera_mode" not in json.dumps(unit[repo_key])

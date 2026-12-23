@@ -1,6 +1,5 @@
 package local.jiege.hook.guard;
 
-import android.system.Os;
 import de.robv.android.xposed.XC_MethodHook;
 import de.robv.android.xposed.XposedBridge;
 import de.robv.android.xposed.XposedHelpers;
@@ -11,11 +10,15 @@ import local.jiege.hook.common.Symbols;
 import local.jiege.settings.LaunchModes;
 
 import java.io.File;
+import java.io.FileInputStream;
+import java.io.IOException;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 
 /** Leaves Camera in a stock mode when port assets or a matching POP pipeline are absent. */
 public final class UnmountedGuard {
     private static final String TAG = "UnmountedGuard";
-    /** Bind-mounted from /data by the KSU module, so it sits on another device than its directory. */
+    // Verify the bytes this process can actually read, not filesystem metadata.
     private static final String UNIT_CONFIG = "/odm/etc/camera/config/camera_unit_config";
 
     private static volatile Object modeKey;
@@ -23,13 +26,34 @@ public final class UnmountedGuard {
 
     private UnmountedGuard() {}
 
+    private static final String GR_CONFIG_SHA256 = "6a7c2e89a7ae4c8b7abac0ffdc05b8f29115d655b2921a06f2537fc334803852";
+
     public static boolean filesMounted() {
-        try {
-            return Os.stat(UNIT_CONFIG).st_dev != Os.stat("/odm/etc/camera/config").st_dev
-                && new File("/data/user/0/com.oplus.camera/files/ricoh_gr/lmt_ota301/.muse-ready").canRead();
-        } catch (Exception ignored) {
-            return false;
+        boolean configReady = false;
+        try (FileInputStream file = new FileInputStream(UNIT_CONFIG)) {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            byte[] chunk = new byte[4096];
+            int total = 0;
+            for (int n; (n = file.read(chunk)) != -1;) {
+                total += n;
+                if (total > 65536) break;
+                digest.update(chunk, 0, n);
+            }
+            if (total <= 65536) {
+                StringBuilder hex = new StringBuilder(64);
+                for (byte value : digest.digest()) {
+                    hex.append(Character.forDigit((value >>> 4) & 15, 16));
+                    hex.append(Character.forDigit(value & 15, 16));
+                }
+                configReady = GR_CONFIG_SHA256.contentEquals(hex);
+            }
+            Log.i(TAG, configReady ? "GR unit config matches package" : "GR unit config does not match package");
+        } catch (IOException | NoSuchAlgorithmException | SecurityException error) {
+            Log.e(TAG, "cannot verify GR unit config", error);
         }
+        boolean lutsReady = new File("/data/user/0/com.oplus.camera/files/ricoh_gr/lmt_ota301/.muse-ready").canRead();
+        Log.i(TAG, lutsReady ? "GR LUT readiness marker readable" : "GR LUT readiness marker unreadable");
+        return configReady && lutsReady;
     }
 
     public static void installCamera(ClassLoader loader, boolean portsReady) {

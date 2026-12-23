@@ -18,8 +18,8 @@ android {
         applicationId = "local.jiege.camera"
         minSdk = 31
         targetSdk = 35
-        versionCode = 532
-        versionName = "Opus 3.4.0 PLK110 beta3"
+        versionCode = 533
+        versionName = "Opus 3.4.0 PLK110 beta4"
         ndk { abiFilters += "arm64-v8a" }
         externalNativeBuild {
             cmake { arguments += listOf("-DANDROID_STL=c++_static") }
