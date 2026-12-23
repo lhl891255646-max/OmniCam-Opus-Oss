@@ -1,289 +1,101 @@
 #!/system/bin/sh
-
 MODDIR=${0%/*}
+. "$MODDIR/plk110-ota.sh"
+plk110_301 || exit 0
+find_mount_tool
+exec > "$MODDIR/ota-service.log" 2>&1
 
-# Same as post-mount.sh, in case Hybrid Mount registered the overlay after that ran.
-/data/adb/ksud umount remove /odm/lib64 > /dev/null 2>&1 || true
-PREF_DIR=/data/user/0/com.oplus.camera/shared_prefs
-PREF_FILE="$PREF_DIR/override_config_data.xml"
-APP=/data/user/0/com.oplus.camera
-OUT=$APP/files/ricoh_gr/lmt
-GR_AVAILABLE='0.6(14),1(23),2(47),3(70),6(139),10(230)'
-GR_MARKED='1.2173913(28),1.7391304(40)'
-
-until [ -d "$APP" ]; do
-    sleep 1
-done
-
-APP_UID=$(stat -c %u "$APP")
-mkdir -p "$PREF_DIR"
-chown "$APP_UID:$APP_UID" "$PREF_DIR"
-chmod 0770 "$PREF_DIR"
-
-if [ ! -f "$PREF_FILE" ]; then
-    printf '%s\n' '<?xml version="1.0" encoding="utf-8" standalone="yes" ?>' '<map>' '</map>' > "$PREF_FILE"
-fi
-
-set_config() {
-    KEY=$1
-    VALUE=$2
-    if grep -q "name=\"$KEY\"" "$PREF_FILE"; then
-        sed -i "s#<string name=\"$KEY\">[^<]*</string>#<string name=\"$KEY\">$VALUE</string>#" "$PREF_FILE"
+# Put the additive unit-config overlay in the zygotes before Gallery's setup can take time.
+prepare_301_files || exit 1
+bound=0
+bind_301_files && bound=1
+for pid in $(ps -A -o PID,NAME | awk '$2 == "zygote64" || $2 == "zygote" { print $1 }'); do
+    if nsenter -t "$pid" -m -- /system/bin/sh -c '
+        MODDIR=$1 BB=$2
+        . "$MODDIR/plk110-ota.sh"
+        bind_301_files
+    ' sh "$MODDIR" "$BB"; then
+        bound=1
     else
-        sed -i "/<\/map>/i\    <string name=\"$KEY\">$VALUE</string>" "$PREF_FILE"
+        echo "PLK110 .301: bind failed in zygote $pid"
     fi
-}
-
-    set_config com.oplus.gr.mode.support 1
-    set_config com.oplus.camera.mode.data.db.version 102
-set_config com.oplus.available.gr.mode.zoomvalues "$GR_AVAILABLE"
-set_config com.oplus.gr.mode.marked.zoomvalues "$GR_MARKED"
-set_config com.oplus.camera.capture.hdr.cap.mode.value 'common,portrait,professional,night,highPixel,xpan,underWater,telephoto,gr,retroCamera'
-set_config com.oplus.camera.preview.hdr.cap.mode.value 'common,professional,night,highPixel,xpan,underWater,telephoto,gr'
-
-chown "$APP_UID:$APP_UID" "$PREF_FILE"
-chmod 0660 "$PREF_FILE"
-restorecon "$PREF_FILE"
-
-mkdir -p "$OUT"
-chown "$APP_UID:$APP_UID" "$APP/files"
-chmod 0770 "$APP/files"
-for ORIGINAL in /odm/etc/camera/basictone/lmt/*; do
-    NAME=${ORIGINAL##*/}
-    case "$NAME" in
-        LMTPhotoLut*|SCLut*)
-            # Palette LUTs stay in the shared ODM tree; GR uses its own profile.
-            continue
-            ;;
-        SC16*|SC32*|CWCM*)
-            cp "$MODDIR/payload/gr_adjustment_lmt/$NAME" "$OUT/$NAME"
-            ;;
-        *)
-            if [ -L "$OUT/$NAME" ]; then rm "$OUT/$NAME"; fi
-            if [ -d "$ORIGINAL" ]; then
-                mkdir -p "$OUT/$NAME"
-                cp -R "$ORIGINAL/." "$OUT/$NAME/"
-            else
-                cp "$ORIGINAL" "$OUT/$NAME"
-            fi
-            ;;
-    esac
 done
-chown -R "$APP_UID:$APP_UID" "$APP/files/ricoh_gr"
-restorecon -R "$APP/files/ricoh_gr"
+[ "$bound" -eq 1 ] || exit 1
 
-# Master colour (大师色彩): engine data, scene front stage profiles, look tables (Lumix / film) and the M9 AWB block. Baked tables
-# (files/jiege/mastercolor/live) come from the camera; they are dropped when the module changes so they
-# are rebuilt from the new data. The selected look (written by the hook) survives the refresh.
-MASTER_COLOR=$APP/files/jiege/mastercolor
-MASTER_COLOR_STAMP=$(grep '^versionCode=' "$MODDIR/module.prop")
-if [ "$(cat "$MASTER_COLOR/stamp" 2>/dev/null)" != "$MASTER_COLOR_STAMP" ] || ! cmp -s "$MODDIR/payload/master_color/hncs_engine.bin" "$MASTER_COLOR/hncs_engine.bin" || ! cmp -s "$MODDIR/payload/master_color/scene.bin" "$MASTER_COLOR/scene.bin" || ! cmp -s "$MODDIR/payload/master_color/fotufilm.bin" "$MASTER_COLOR/fotufilm.bin" || ! cmp -s "$MODDIR/payload/master_color/m9_awb_p3.bin" "$MASTER_COLOR/m9_awb_p3.bin" || ! cmp -s "$MODDIR/payload/master_color/m240_awb.bin" "$MASTER_COLOR/m240_awb.bin" || ! cmp -s "$MODDIR/payload/master_color/m10r_awb.bin" "$MASTER_COLOR/m10r_awb.bin" || ! diff -rq "$MODDIR/payload/master_color/looks" "$MASTER_COLOR/looks" >/dev/null 2>&1; then
-    LOOK=$(cat "$MASTER_COLOR/look" 2>/dev/null)
-    rm -rf "$MASTER_COLOR"
-    mkdir -p "$MASTER_COLOR"
-    cp "$MODDIR/payload/master_color/hncs_engine.bin" "$MASTER_COLOR/hncs_engine.bin"
-    cp "$MODDIR/payload/master_color/scene.bin" "$MASTER_COLOR/scene.bin"
-    cp "$MODDIR/payload/master_color/fotufilm.bin" "$MASTER_COLOR/fotufilm.bin"
-    cp "$MODDIR/payload/master_color/m9_awb_p3.bin" "$MASTER_COLOR/m9_awb_p3.bin"
-    cp "$MODDIR/payload/master_color/m240_awb.bin" "$MASTER_COLOR/m240_awb.bin"
-    cp "$MODDIR/payload/master_color/m10r_awb.bin" "$MASTER_COLOR/m10r_awb.bin"
-    cp -r "$MODDIR/payload/master_color/looks" "$MASTER_COLOR/looks"
-    echo "$MASTER_COLOR_STAMP" > "$MASTER_COLOR/stamp"
-    [ -n "$LOOK" ] && echo "$LOOK" > "$MASTER_COLOR/look"
+APP=/data/user/0/com.oplus.camera
+PREF_DIR=$APP/shared_prefs
+PREF_FILE=$PREF_DIR/override_config_data.xml
+CAM_INFO=$(dumpsys package com.oplus.camera)
+if ! printf '%s\n' "$CAM_INFO" | grep -q '^[[:space:]]*versionName=7\.006\.410$' ||
+   ! printf '%s\n' "$CAM_INFO" | grep -Eq '^[[:space:]]*versionCode=60000([[:space:]]|$)'; then
+    echo "PLK110 .301: Camera is not 7.006.410 (60000); no GR changes staged"
+    exit 0
 fi
-mkdir -p "$MASTER_COLOR/live"
-# MonoPan50: the M3 vignette table for the camera, and the grain helper (monopan_helper.cpp), a process of its own that runs
-# the original Monopan library from the payload; the camera hands it jobs through MONOPAN/job.
-MONOPAN=$APP/files/jiege/monopan
-mkdir -p "$MONOPAN/job"
-cmp -s "$MODDIR/payload/monopan/leica_filter_param_m3.bin" "$MONOPAN/leica_filter_param_m3.bin" || cp "$MODDIR/payload/monopan/leica_filter_param_m3.bin" "$MONOPAN/leica_filter_param_m3.bin"
-chown -R "$APP_UID:$APP_UID" "$MONOPAN"
-chmod 0771 "$MONOPAN"
-chmod 0770 "$MONOPAN/job"
-restorecon -R "$MONOPAN"
-# The vendor library loads the vendor OpenCL by name; the linker allows that only to programs outside /data/adb, so the helper
-# and the library run from a copy in /data/local/tmp.
-MPHELP=/data/local/tmp/monopan
-mkdir -p "$MPHELP"
-for F in monopan_helper libmialgo_monopan.so libmpancxx_sh.so mialgo_monopan_cl.bin; do
-    cmp -s "$MODDIR/payload/monopan/$F" "$MPHELP/$F" || cp "$MODDIR/payload/monopan/$F" "$MPHELP/$F"
-done
-chmod 0755 "$MPHELP/monopan_helper"
-pkill -f monopan_helper 2>/dev/null
-rm -f "$MONOPAN/job/req" "$MONOPAN/job/done"
-LD_LIBRARY_PATH="$MPHELP" nohup "$MPHELP/monopan_helper" "$MPHELP" "$MONOPAN/job" > /dev/null 2>&1 &
-# GR watermark fonts: the styles name their fonts by URL, which the camera cannot load. Fonts the
-# gallery already downloaded for its watermark editor are copied where the GR hook finds them
-# (FZLTZCHK is also in the camera's own files/video_watermark).
-GALLERY_FONTS=/data/user/0/com.coloros.gallery3d/files/watermark_master/materia
-mkdir -p "$APP/files/jiege/fonts"
-for FONT in GilroySemiBold.otf FZLTZCHK.TTF; do
-    [ -f "$GALLERY_FONTS/$FONT" ] && ! cmp -s "$GALLERY_FONTS/$FONT" "$APP/files/jiege/fonts/$FONT" && cp "$GALLERY_FONTS/$FONT" "$APP/files/jiege/fonts/$FONT"
-done
-chown -R "$APP_UID:$APP_UID" "$APP/files/jiege"
-chmod 0771 "$APP/files/jiege" "$MASTER_COLOR" "$MASTER_COLOR/live" "$MONOPAN"
-restorecon -R "$APP/files/jiege"
 
-# Stage POP before the gallery wait so camera resources are ready at startup.
-ASSET_DIR="$APP/files/pop_port"
-PLD_APP="$APP/files/odm/etc/camera/pld_watermark"
-set_config com.oplus.feature.retro.camera.support 1
-# Flash brightness slider (柔和/反差); the camera drives it through com.oplus.flash.IntensityControl.
-set_config com.oplus.flashlevel.configurable.support 1
-set_config com.oplus.feature.tilt.shift.photo.support 1
-# Tilt-shift: mode_data.db is built once from the feature flags. If it has no tiltShift row yet, drop it once
-# (the marker keeps this to a single time) so the camera recreates it with the tilt-shift flag on.
-TILT_MARK="$MODDIR/tilt_db_reset"
-TILT_DB="$APP/databases/mode_data.db"
-if [ ! -f "$TILT_MARK" ] && [ -f "$TILT_DB" ] && ! grep -aq tiltShift "$TILT_DB"; then
-    am force-stop com.oplus.camera
-    rm -f "$TILT_DB" "$TILT_DB-journal" "$TILT_DB-wal" "$TILT_DB-shm"
-fi
-touch "$TILT_MARK"
-chown "$APP_UID:$APP_UID" "$PREF_FILE"
-chmod 0660 "$PREF_FILE"
-restorecon "$PREF_FILE" 2>/dev/null || true
-mkdir -p "$ASSET_DIR/setting_Retro" "$ASSET_DIR/meishe_lut" "$ASSET_DIR/pld_watermark" "$ASSET_DIR/apk_resources/json" "$ASSET_DIR/apk_resources/img" "$PLD_APP"
-cp -f "$MODDIR/payload/setting_Retro/"* "$ASSET_DIR/setting_Retro/"
-cp -f "$MODDIR/payload/meishe_lut/"* "$ASSET_DIR/meishe_lut/"
-cp -a "$MODDIR/payload/pld_watermark/." "$ASSET_DIR/pld_watermark/"
-cp -a "$MODDIR/payload/pld_watermark/." "$PLD_APP/"
-cp -a "$MODDIR/payload/apk_resources/." "$ASSET_DIR/apk_resources/"
-chown -R "$APP_UID:$APP_UID" "$APP/files/pop_port" "$APP/files/odm"
-find "$ASSET_DIR" "$PLD_APP" -type d -exec chmod 0755 {} \;
-find "$ASSET_DIR" "$PLD_APP" -type f -exec chmod 0644 {} \;
-restorecon -R "$ASSET_DIR" "$APP/files/odm" 2>/dev/null || true
-
-# Normal-mode 25MP unlock (tools/patch_25mp.py): the relaxed config copies; the settings hook adds the
-# "enabled" marker while the switch is on and unlock25mp.cpp redirects reads to these copies.
-UNLOCK_DIR="$APP/files/jiege/unlock25mp"
-mkdir -p "$UNLOCK_DIR"
-rm -f "$UNLOCK_DIR"/live50*  # staged by 1.3.0-1.3.5 (live 50MP, removed)
-cp -f "$MODDIR/payload/unlock25mp/"* "$UNLOCK_DIR/"
-chown -R "$APP_UID:$APP_UID" "$UNLOCK_DIR"
-chmod 0771 "$UNLOCK_DIR"
-find "$UNLOCK_DIR" -type f -exec chmod 0644 {} \;
-restorecon -R "$UNLOCK_DIR" 2>/dev/null || true
-
-# 哈苏超清 200MP without the big-face gate (tools/patch_200m_face.py): the decision copies; the settings
-# hook adds the "enabled" marker while the switch is on and face200m.cpp redirects the decision read.
-FACE_DIR="$APP/files/jiege/face200m"
-mkdir -p "$FACE_DIR"
-cp -a "$MODDIR/payload/face200m/." "$FACE_DIR/"
-chown -R "$APP_UID:$APP_UID" "$FACE_DIR"
-find "$FACE_DIR" -type d -exec chmod 0771 {} \;
-find "$FACE_DIR" -type f -exec chmod 0644 {} \;
-restorecon -R "$FACE_DIR" 2>/dev/null || true
-
-GALLERY=/data/user/0/com.coloros.gallery3d
-until [ -d "$GALLERY" ]; do
-    sleep 1
-done
-GALLERY_UID=$(stat -c %u "$GALLERY")
-GALLERY_PREF="$GALLERY/shared_prefs/business_featureSwitch_config.xml"
 WAIT=0
-while [ ! -f "$GALLERY_PREF" ] && [ "$WAIT" -lt 120 ]; do
+while [ ! -d "$APP" ] && [ "$WAIT" -lt 60 ]; do
     sleep 1
     WAIT=$((WAIT + 1))
 done
-if [ -f "$GALLERY_PREF" ]; then
-    if grep -q 'name="business_featureSwitch_is_camera_gr_supported"' "$GALLERY_PREF"; then
-        sed -i 's/name="business_featureSwitch_is_camera_gr_supported" value="false"/name="business_featureSwitch_is_camera_gr_supported" value="true"/' "$GALLERY_PREF"
-    else
-        sed -i '/<\/map>/i\    <boolean name="business_featureSwitch_is_camera_gr_supported" value="true" />' "$GALLERY_PREF"
+[ -d "$APP" ] || { echo "camera data dir unavailable"; exit 1; }
+APP_UID=$(awk '$1 == "com.oplus.camera" { print $2; exit }' /data/system/packages.list 2>/dev/null)
+case "$APP_UID" in ''|*[!0-9]*|0) echo "camera UID unavailable"; exit 1 ;; esac
+for dir in "$APP/files" "$APP/files/ricoh_gr" "$PREF_DIR"; do
+    if [ ! -d "$dir" ]; then
+        mkdir "$dir" && chown "$APP_UID:$APP_UID" "$dir" && chmod 0770 "$dir" || exit 1
     fi
-    chown "$GALLERY_UID:$GALLERY_UID" "$GALLERY_PREF"
-    chmod 0660 "$GALLERY_PREF"
-    restorecon "$GALLERY_PREF"
+done
+
+# Private to the GR preview. Do not replace the OTA's shared LMT or palette trees.
+OUT=$APP/files/ricoh_gr/lmt_ota301
+if [ ! -f "$OUT/.muse-ready" ]; then
+    STAGE=$OUT.new
+    rm -rf "$STAGE"
+    mkdir -p "$STAGE" && cp -R /odm/etc/camera/basictone/lmt/. "$STAGE/" || exit 1
+    COUNT=0
+    for lut in "$MODDIR/payload/gr_adjustment_lmt/"*; do
+        [ -s "$lut" ] || continue
+        cp "$lut" "$STAGE/${lut##*/}" || exit 1
+        COUNT=$((COUNT + 1))
+    done
+    [ "$COUNT" -eq 36 ] || { echo "GR preview: expected 36 LUTs, found $COUNT"; exit 1; }
+    touch "$STAGE/.muse-ready" && chown -R "$APP_UID:$APP_UID" "$STAGE" || exit 1
+    rm -rf "$OUT"
+    mv "$STAGE" "$OUT" || exit 1
 fi
-STYLE_OUT="$GALLERY/files/ricoh_gr_styles"
-mkdir -p "$STYLE_OUT"
-cp "$MODDIR/payload/watermark_master_styles/"*.json "$STYLE_OUT/"
-if [ -d "$MODDIR/payload/watermark_drawables" ]; then
-    cp "$MODDIR/payload/watermark_drawables/"*.webp "$STYLE_OUT/" 2>/dev/null || true
+restorecon -R "$OUT" || exit 1
+printf '%s\n' "GR preview: private OTA LMT tree ready"
+
+DB=$APP/databases/mode_data.db
+MODE_RESET=$MODDIR/ota301_modes_reset
+if [ ! -f "$MODE_RESET" ] && [ -f "$DB" ]; then
+    am force-stop --user 0 com.oplus.camera || exit 1
 fi
-CAM_ML="$APP/files/mode_limit_watermark"
-mkdir -p "$CAM_ML"
-for i in 1 2 3 4 5; do
-    ID="gr_style_${i}"
-    NAME="gr_style_${i}.json"
-    JSON="$MODDIR/payload/watermark_master_styles/$NAME"
-    if [ -f "$JSON" ]; then
-        mkdir -p "$CAM_ML/$ID"
-        cp -f "$JSON" "$CAM_ML/$ID/$NAME"
-        cp -f "$JSON" "$CAM_ML/$NAME"
-        if [ -d "$MODDIR/payload/watermark_drawables" ]; then
-            cp -f "$MODDIR/payload/watermark_drawables/"*.webp "$CAM_ML/$ID/" 2>/dev/null || true
-        fi
-    fi
-done
-if [ -d "$MODDIR/payload/watermark_drawables" ]; then
-    cp -f "$MODDIR/payload/watermark_drawables/"*.webp "$CAM_ML/" 2>/dev/null || true
+
+# Write only our keys, atomically. Do not replace the app's prefs or force its stock HDR policy.
+PREF_TMP=$(mktemp "$PREF_DIR/.omnicam-override.XXXXXX") || exit 1
+trap 'rm -f "$PREF_TMP"' EXIT
+if [ -s "$PREF_FILE" ]; then
+    cat "$PREF_FILE" > "$PREF_TMP" || exit 1
+    sed -i 's#^[[:space:]]*<map[[:space:]]*/>[[:space:]]*$#<map>\n</map>#' "$PREF_TMP" || exit 1
+else
+    printf '%s\n' '<?xml version="1.0" encoding="utf-8" standalone="yes" ?>' '<map>' '</map>' > "$PREF_TMP"
 fi
-chown -R "$GALLERY_UID:$GALLERY_UID" "$STYLE_OUT"
-chmod 0644 "$STYLE_OUT"/*
-restorecon -R "$STYLE_OUT"
-MORE_OUT="$GALLERY/files/watermark_master/more_series"
-mkdir -p "$MORE_OUT"
-cp -f "$MODDIR/payload/more_series/"* "$MORE_OUT/"
-for f in "$MORE_OUT"/background_*.jpg; do case "$f" in *_p3.jpg) ;; *) cp -f "$f" "${f%.jpg}_p3.jpg";; esac; done
-chown -R "$GALLERY_UID:$GALLERY_UID" "$MORE_OUT"
-chmod 0755 "$MORE_OUT"
-chmod 0644 "$MORE_OUT"/*
-restorecon -R "$MORE_OUT"
-CAM_MORE="$APP/files/jiege/more_series"
-mkdir -p "$CAM_MORE"
-cp -f "$MODDIR/payload/more_series/"background_*.jpg "$MODDIR/payload/more_series/board_inner.png" "$CAM_MORE/"
-chown -R "$APP_UID:$APP_UID" "$APP/files/jiege"
-chmod 0755 "$CAM_MORE"
-chmod 0644 "$CAM_MORE"/*
-restorecon -R "$CAM_MORE"
-for PHOCUS_OUT in "$GALLERY/files/watermark_master/phocus:$GALLERY_UID" "$APP/files/jiege/phocus:$APP_UID"; do
-    DIR="${PHOCUS_OUT%:*}"
-    OWNER="${PHOCUS_OUT##*:}"
-    if [ -d "$MODDIR/payload/phocus_watermark" ]; then
-        mkdir -p "$DIR/fonts" "$DIR/overlays"
-        cp -f "$MODDIR/payload/phocus_watermark/fonts/"* "$DIR/fonts/"
-        cp -f "$MODDIR/payload/phocus_watermark/overlays/"* "$DIR/overlays/"
-        chown -R "$OWNER:$OWNER" "$DIR"
-        find "$DIR" -type d -exec chmod 0755 {} \;
-        find "$DIR" -type f -exec chmod 0644 {} \;
-        restorecon -R "$DIR"
+patch_301_preferences "$PREF_TMP" || exit 1
+if ! cmp -s "$PREF_TMP" "$PREF_FILE"; then
+    chown "$APP_UID:$APP_UID" "$PREF_TMP" && chmod 0660 "$PREF_TMP" &&
+        restorecon "$PREF_TMP" && mv -f "$PREF_TMP" "$PREF_FILE" || exit 1
+fi
+
+# The existing mode DB can still contain POP. Back up only this generated cache, once.
+if [ ! -f "$MODE_RESET" ]; then
+    if [ -f "$DB" ]; then
+        BACKUP=$(mktemp -d "$APP/databases/.muse-mode-cache.XXXXXX") || exit 1
+        for suffix in -journal -wal -shm ''; do
+            file=$DB$suffix
+            [ ! -e "$file" ] || mv "$file" "$BACKUP/" || exit 1
+        done
+        echo "PLK110 .301: backed up mode cache at $BACKUP"
     fi
-done
-LEICA_OUT="$GALLERY/files/watermark_master/leica_series"
-mkdir -p "$LEICA_OUT"
-cp -f "$MODDIR/payload/leica_series/"* "$LEICA_OUT/"
-for CACHED_LEICA in "$GALLERY/files/watermark_master/personalize_leica_"*.json; do
-    [ -f "$CACHED_LEICA" ] || continue
-    if ! grep -q '"paint"' "$CACHED_LEICA" 2>/dev/null; then
-        rm -f "$CACHED_LEICA"
-    fi
-done
-chown -R "$GALLERY_UID:$GALLERY_UID" "$LEICA_OUT"
-chmod 0755 "$LEICA_OUT"
-chmod 0644 "$LEICA_OUT"/*
-restorecon -R "$LEICA_OUT"
-for LEICA_ASSET_OUT in "$GALLERY/files/watermark_master/leica:$GALLERY_UID" "$APP/files/jiege/leica:$APP_UID"; do
-    DIR="${LEICA_ASSET_OUT%:*}"
-    OWNER="${LEICA_ASSET_OUT##*:}"
-    if [ -d "$MODDIR/payload/leica_watermark" ]; then
-        mkdir -p "$DIR"
-        cp -a "$MODDIR/payload/leica_watermark/." "$DIR/"
-        chown -R "$OWNER:$OWNER" "$DIR"
-        find "$DIR" -type d -exec chmod 0755 {} \;
-        find "$DIR" -type f -exec chmod 0644 {} \;
-        restorecon -R "$DIR"
-    fi
-done
-LOGO_OUT="$GALLERY/files/earth_explorer"
-mkdir -p "$LOGO_OUT"
-cp -f "$MODDIR/payload/earth_explorer/"*.png "$LOGO_OUT/"
-chown -R "$GALLERY_UID:$GALLERY_UID" "$LOGO_OUT"
-chmod 0755 "$LOGO_OUT"
-chmod 0644 "$LOGO_OUT"/*
-restorecon -R "$LOGO_OUT"
-chown -R "$APP_UID:$APP_UID" "$CAM_ML"
-find "$CAM_ML" -type f -exec chmod 0644 {} \;
-find "$CAM_ML" -type d -exec chmod 0755 {} \;
-restorecon -R "$CAM_ML"
+    touch "$MODE_RESET" || exit 1
+fi

@@ -2086,6 +2086,7 @@
   "Lut3d.load": {
    "kind": "method",
    "in": "com.oplus.camera.common.utils.Lut3dDataManager",
+   "name": "f",
    "params": [
     "int",
     "int",
@@ -2093,15 +2094,31 @@
    ],
    "ret": "boolean",
    "strings": [
-    "initializeBasicToneEnv, init result "
+    "initializeBasicToneEnv, init failed!!!"
    ]
   },
   "Lut3d.mode": {
    "kind": "field",
    "in": "com.oplus.camera.common.utils.Lut3dDataManager",
    "type": "java.lang.String",
-   "readBy": ["@Lut3d.update"],
-   "writtenBy": ["@Lut3d.load"]
+   "writtenBy": [
+    "@Lut3d.load"
+   ],
+   "readBy": [
+    "@Lut3d.update"
+   ]
+  },
+  "Lut3d.index": {
+   "kind": "field",
+   "in": "com.oplus.camera.common.utils.Lut3dDataManager",
+   "name": "Q",
+   "type": "int",
+   "writtenBy": [
+    "@Lut3d.load"
+   ],
+   "readBy": [
+    "@Lut3d.load"
+   ]
   },
   "Lut3d.release": {
    "kind": "method",

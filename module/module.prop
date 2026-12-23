@@ -1,6 +1,6 @@
 id=ricoh_pop_x9u
 name=OmniCam Opus
-version=Opus 3.4.0
-versionCode=529
+version=Opus 3.4.0 PLK110 beta1
+versionCode=530
 author=local-port
-description=RICOH GR, POP, X10 and master filter features for PMA110, with a settings app.
+description=PLK110 .301 test: stock palette, GR preview, POP disabled.

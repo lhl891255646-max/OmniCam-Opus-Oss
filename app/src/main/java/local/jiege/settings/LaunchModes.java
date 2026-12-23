@@ -30,6 +30,10 @@ public final class LaunchModes {
         return modes;
     }
 
+    public static String compatible(String name) {
+        return "retroCamera".equals(name) ? "common" : name;
+    }
+
     public static String label(String name) {
         for (int i = 0; i < NAMES.length; i++) if (NAMES[i].equals(name)) return LABELS[i];
         return name;

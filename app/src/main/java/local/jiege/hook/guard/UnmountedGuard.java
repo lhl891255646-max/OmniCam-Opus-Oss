@@ -3,77 +3,68 @@ package local.jiege.hook.guard;
 import android.system.Os;
 import de.robv.android.xposed.XC_MethodHook;
 import de.robv.android.xposed.XposedBridge;
+import de.robv.android.xposed.XposedHelpers;
 import local.jiege.hook.common.DataStore;
 import local.jiege.hook.common.Diagnostics;
 import local.jiege.hook.common.Log;
 import local.jiege.hook.common.Symbols;
+import local.jiege.settings.LaunchModes;
 
-/**
- * The camera or gallery without the module's /odm files: KernelSU 卸载模块 for the app, enforced for
- * every app when Zygisk Next's denylist is on (the 10007 ad-block module turns it on at each boot).
- * KernelSU also drops an app's profile when the app is reset (pm uninstall-system-updates).
- * The camera then reads its stock feature config and never builds the GR / POP mode UI; entering
- * those modes crashes or hangs (RetroCameraUIContainer.showUIInternal). ModuleEntry installs no
- * features then, and this guard keeps the camera out of GR / POP.
- */
+import java.io.File;
+
+/** Leaves Camera in a stock mode when port assets or a matching POP pipeline are absent. */
 public final class UnmountedGuard {
     private static final String TAG = "UnmountedGuard";
     /** Bind-mounted from /data by the KSU module, so it sits on another device than its directory. */
-    private static final String FEATURE_CONFIG = "/odm/etc/camera/config/camera_unit_feature_config.protobuf";
-    /** Bound over the Hybrid Mount overlay of /odm/lib64; the stock library sits on the same device as its directory. */
-    private static final String ROUTED_LIBRARY = "/odm/lib64/libAlgoInterface.so";
+    private static final String UNIT_CONFIG = "/odm/etc/camera/config/camera_unit_config";
 
     private static volatile Object modeKey;
     private static volatile boolean logged;
 
     private UnmountedGuard() {}
 
-    /** Files the module adds and the stock ROM does not have, for a VFS redirector that keeps the directory's device. */
-    private static final String MODULE_LUT = "/odm/etc/camera/meishe_lut/polaroid_sdr.mslut";
-    private static final String MODULE_LIBRARY = "/odm/lib64/libBasicTonePhotoX10.so";
-
-    /** Both the config binds under /odm/etc and the library binds under /odm/lib64 are there. */
     public static boolean filesMounted() {
         try {
-            if (Os.stat(FEATURE_CONFIG).st_dev != Os.stat("/odm/etc/camera/config").st_dev
-                && Os.stat(ROUTED_LIBRARY).st_dev != Os.stat("/odm/lib64").st_dev) {
-                return true;
-            }
+            return Os.stat(UNIT_CONFIG).st_dev != Os.stat("/odm/etc/camera/config").st_dev
+                && new File("/data/user/0/com.oplus.camera/files/ricoh_gr/lmt_ota301/.muse-ready").canRead();
         } catch (Exception ignored) {
-            // fall through to the module-only files
-        }
-        try {
-            return Os.stat(MODULE_LUT).st_size > 0 && Os.stat(MODULE_LIBRARY).st_size > 0;
-        } catch (Exception error) {
             return false;
         }
     }
 
-    /**
-     * The gallery's palette and filters read the module's basictone and LUT files; with the stock
-     * ones the palette renders garbage, so the gallery features stay off.
-     */
-    public static void installGallery() {
-        Diagnostics.setFilesMounted(false);
-        Log.i(TAG, "module files not mounted in the gallery process, features off");
-    }
-
-    public static void installCamera(ClassLoader classLoader) {
-        Diagnostics.setFilesMounted(false);
-        Log.i(TAG, "module files not mounted in the camera process, features off");
-        Log.guard(TAG, "photo mode in place of GR / POP", () -> install(classLoader));
+    public static void installCamera(ClassLoader loader, boolean portsReady) {
+        Diagnostics.setFilesMounted(portsReady);
+        if (!portsReady) Log.i(TAG, "module unit config or GR LUTs not visible; GR / POP disabled");
+        Log.guard(TAG, "stock mode flags for unavailable modes", () -> XposedHelpers.findAndHookMethod(
+            "com.oplus.camera.configure.CameraConfig", loader, "getConfigBooleanValue", String.class, new XC_MethodHook() {
+                @Override protected void beforeHookedMethod(MethodHookParam param) {
+                    String key = (String) param.args[0];
+                    if ("com.oplus.feature.retro.camera.support".equals(key)
+                        || (!portsReady && "com.oplus.gr.mode.support".equals(key))) param.setResult(Boolean.FALSE);
+                }
+            }));
+        Log.guard(TAG, "do not reopen unavailable modes", () -> install(!portsReady));
+        Log.guard(TAG, "reject unavailable mode entry", () -> XposedBridge.hookMethod(Symbols.get().method("CameraEntry.enter"), new XC_MethodHook() {
+            @Override protected void beforeHookedMethod(MethodHookParam param) {
+                if ("retroCamera".equals(param.args[0]) || (!portsReady && "gr".equals(param.args[0]))) {
+                    param.setResult(Boolean.FALSE);
+                }
+            }
+        }));
     }
 
     /**
      * Every read of the camera mode (also the early ones before the activity, which reopen the
      * remembered mode) answers the photo mode in place of GR / POP.
      */
-    private static void install(ClassLoader classLoader) {
+    private static void install(boolean guardGr) {
         Symbols symbols = Symbols.get();
         XC_MethodHook photoMode = new XC_MethodHook() {
             @Override protected void afterHookedMethod(MethodHookParam param) {
                 Object mode = param.getResult();
-                if (!"gr".equals(mode) && !"retroCamera".equals(mode)) return;
+                if (!(mode instanceof String)) return;
+                String sanitized = guardGr && "gr".equals(mode) ? "common" : LaunchModes.compatible((String) mode);
+                if (mode.equals(sanitized)) return;
                 try {
                     if (modeKey == null) modeKey = DataStore.key(symbols, "Keys.cameraMode", "pref_camera_mode_key");
                 } catch (Throwable error) {
@@ -81,7 +72,7 @@ public final class UnmountedGuard {
                     return;
                 }
                 if (param.args[0] != modeKey) return;
-                param.setResult("common");
+                param.setResult(sanitized);
                 if (!logged) Log.i(TAG, "camera mode " + mode + " -> common");
                 logged = true;
             }

@@ -1,3 +1,6 @@
+. "$MODPATH/plk110-ota.sh"
+plk110_301 || abort "PLK110 17.0.2.301(CN01) required"
+
 # Settings app and hooks: install the APK this module ships while the module is flashed, so LSPosed
 # points at it before the reboot that activates the module. A failed install (e.g. a different
 # signing key) is left as it is and logged to install.log; the installed app is never uninstalled.
