@@ -44,13 +44,13 @@ jobs:
           cp module/{module.prop,customize.sh,plk110-ota.sh} "$stage/"
           mkdir "$stage/payload" out
           cp -r module/payload/{camera_unit_config,gr_adjustment_lmt} "$stage/payload/"
-          cp app/build/outputs/apk/debug/app-debug.apk out/OmniCam-Opus-PLK110-beta1.apk
-          cp out/OmniCam-Opus-PLK110-beta1.apk "$stage/omnicam-muse-plk110-beta1.apk"
-          python3 tools/zip_module.py "$stage" out/OmniCam-Opus-PLK110-beta1-KSU.zip
-          python3 tools/offline_tests/ota301.py out/OmniCam-Opus-PLK110-beta1-KSU.zip
-          cp docs/PLK110_OTA301.md out/
+          cp app/build/outputs/apk/debug/app-debug.apk out/OmniCam-Opus-PLK110-beta2.apk
+          cp out/OmniCam-Opus-PLK110-beta2.apk "$stage/omnicam-muse-plk110-beta2.apk"
+          python3 tools/zip_module.py "$stage" out/OmniCam-Opus-PLK110-beta2-KSU.zip
+          python3 tools/offline_tests/ota301.py out/OmniCam-Opus-PLK110-beta2-KSU.zip
+          cp docs/{PLK110_OTA301,PLK110_FULL_PORT}.md out/
       - uses: actions/upload-artifact@v4
         with:
-          name: OmniCam-Opus-PLK110-beta1
+          name: OmniCam-Opus-PLK110-beta2
           path: out/
           if-no-files-found: error

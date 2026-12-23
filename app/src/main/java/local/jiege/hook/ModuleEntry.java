@@ -6,11 +6,14 @@ import de.robv.android.xposed.callbacks.XC_LoadPackage;
 import local.jiege.hook.common.Log;
 import local.jiege.hook.common.Ota301;
 import local.jiege.hook.gr.GrEffectTransport;
+import local.jiege.hook.gallery.AddressNavigation;
+import local.jiege.hook.gallery.GallerySortSize;
 import local.jiege.hook.common.Symbols;
 import local.jiege.hook.guard.UnmountedGuard;
 
-/** Conservative PLK110 OTA build. Gallery and native processing stay stock. */
+/** Conservative PLK110 OTA build. Gallery rendering and native processing stay stock. */
 public final class ModuleEntry implements IXposedHookLoadPackage, IXposedHookZygoteInit {
+    private static final String GALLERY = "com.coloros.gallery3d";
     private static final String CAMERA = "com.oplus.camera";
 
     @Override public void initZygote(StartupParam param) {
@@ -18,7 +21,16 @@ public final class ModuleEntry implements IXposedHookLoadPackage, IXposedHookZyg
     }
 
     @Override public void handleLoadPackage(XC_LoadPackage.LoadPackageParam param) {
-        if (!Ota301.matchesFirmware() || !CAMERA.equals(param.packageName)) return;
+        if (!Ota301.matchesFirmware()) return;
+        if (GALLERY.equals(param.packageName)) {
+            if (!GALLERY.equals(param.processName) || !Ota301.matchesPackage(GALLERY, "17.31.15", 17031015)) return;
+            ClassLoader loader = param.classLoader;
+            AddressNavigation.installGallery(loader);
+            Symbols.install("gallery", loader, param.appInfo.sourceDir, param.appInfo.dataDir);
+            GallerySortSize.installGallery(loader);
+            return;
+        }
+        if (!CAMERA.equals(param.packageName)) return;
         if (!Ota301.matchesPackage(CAMERA, "7.006.410", 60000)) return;
         ClassLoader loader = param.classLoader;
         Symbols.install("camera", loader, param.appInfo.sourceDir, param.appInfo.dataDir);
@@ -26,5 +38,8 @@ public final class ModuleEntry implements IXposedHookLoadPackage, IXposedHookZyg
         UnmountedGuard.installCamera(loader, ready);
         if (!ready) return;
         Log.guard("OTA301", "GR preview", () -> GrEffectTransport.installOta301(loader));
+        if (CAMERA.equals(param.processName)) {
+            Log.guard("OTA301", "GR stock capture diagnostics", () -> GrEffectTransport.installCaptureDiagnostics(loader));
+        }
     }
 }

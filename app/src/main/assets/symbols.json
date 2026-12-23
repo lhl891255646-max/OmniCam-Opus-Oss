@@ -4470,11 +4470,7 @@
   },
   "SortMenu": {
    "kind": "class",
-   "fieldTypes": [
-    "com.coui.appcompat.toolbar.COUIToolbar",
-    "androidx.lifecycle.LifecycleOwner",
-    "kotlin.jvm.functions.Function1"
-   ]
+   "name": "com.oplus.aiunit.vision.ls4"
   },
   "SortMenu.configure": {
    "kind": "method",
@@ -4536,7 +4532,8 @@
   "SortMenu.callback": {
    "kind": "field",
    "in": "@SortMenu",
-   "type": "kotlin.jvm.functions.Function1"
+   "name": "f",
+   "type": "com.oplus.aiunit.vision.f65"
   },
   "SortVm.setSort": {
    "kind": "method",

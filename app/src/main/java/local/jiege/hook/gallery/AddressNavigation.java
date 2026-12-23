@@ -64,7 +64,7 @@ public final class AddressNavigation {
         new Thread(() -> {
             double[] location = name == null ? null : location(context, name);
             if (location == null) {
-                Log.i(TAG, "no coordinates for " + name);
+                Log.i(TAG, "no unambiguous photo coordinates");
                 return;
             }
             List<Intent> maps = mapIntents(location[0], location[1], address);
@@ -114,18 +114,19 @@ public final class AddressNavigation {
         try (Cursor cursor = context.getContentResolver().query(files, new String[] {MediaStore.MediaColumns._ID},
                 // The panel shows the name in upper case.
                 MediaStore.MediaColumns.DISPLAY_NAME + " = ? COLLATE NOCASE", new String[] {name}, MediaStore.MediaColumns.DATE_MODIFIED + " DESC")) {
-            while (cursor != null && cursor.moveToNext()) {
-                Uri item = MediaStore.setRequireOriginal(Uri.withAppendedPath(files, String.valueOf(cursor.getLong(0))));
-                try (InputStream in = context.getContentResolver().openInputStream(item)) {
-                    if (in == null) continue;
-                    float[] latLong = new float[2];
-                    if (new ExifInterface(in).getLatLong(latLong)) return new double[] {latLong[0], latLong[1]};
-                } catch (Exception error) {
-                    Log.e(TAG, "EXIF of " + name + " unreadable", error);
-                }
+            // The details UI exposes a name, not a URI. Do not send another photo's GPS
+            // to a map when two directories contain the same displayed name.
+            if (cursor == null || cursor.getCount() != 1 || !cursor.moveToFirst()) return null;
+            Uri item = MediaStore.setRequireOriginal(Uri.withAppendedPath(files, String.valueOf(cursor.getLong(0))));
+            try (InputStream in = context.getContentResolver().openInputStream(item)) {
+                if (in == null) return null;
+                float[] latLong = new float[2];
+                if (new ExifInterface(in).getLatLong(latLong)) return new double[] {latLong[0], latLong[1]};
+            } catch (Exception error) {
+                Log.e(TAG, "photo EXIF unreadable", error);
             }
         } catch (Exception error) {
-            Log.e(TAG, "media lookup of " + name + " failed", error);
+            Log.e(TAG, "photo media lookup failed", error);
         }
         return null;
     }

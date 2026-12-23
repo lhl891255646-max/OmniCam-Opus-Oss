@@ -35,8 +35,20 @@ public final class GallerySortSize {
 
     public static void installGallery(ClassLoader loader) {
         Symbols symbols = Symbols.get();
-        Log.guard(TAG, "gallery size sort clause", () -> hookClauseGenerator(symbols));
-        Log.guard(TAG, "gallery size sort menu", () -> hookMenuController(symbols, loader));
+        Log.guard(TAG, "gallery size sort", () -> {
+            for (String id : new String[] {"SortSize.clause", "SortMenu.configure", "SortMenu.select",
+                    "SortMenu.refresh", "SortMenu.items", "SortMenu.context", "SortVm.setSort", "SortVm.sort"}) {
+                symbols.method(id);
+            }
+            for (String id : new String[] {"SortMenu.sort", "SortMenu.callback", "SortMenu.viewModel"}) {
+                symbols.field(id);
+            }
+            if (symbols.all("SortMenu.maps").size() != 2) {
+                throw new IllegalStateException("unexpected sort menu map count");
+            }
+            hookClauseGenerator(symbols);
+            hookMenuController(symbols, loader);
+        });
     }
 
     private static void hookClauseGenerator(Symbols symbols) {
@@ -112,7 +124,7 @@ public final class GallerySortSize {
             @Override
             protected void beforeHookedMethod(MethodHookParam param) throws Throwable {
                 int position = (Integer) param.args[0];
-                if (position == 3) {
+                if (position == 3 && sizeItems.containsKey(param.thisObject)) {
                     param.setResult(null); // Intercept native logic
                     Object menu = param.thisObject;
                     int current = (Integer) symbols.get("SortMenu.sort", menu);
@@ -168,7 +180,7 @@ public final class GallerySortSize {
                     if (sizeItem != null) {
                         XposedHelpers.callMethod(sizeItem, "setChecked", true);
                         Drawable icon = (icons != null) ? icons.get(sort == SORT_SIZE_DESC ? 2 : 1) : null;
-                        if (icon != null && primaryColor != null) {
+                        if (icon != null && icon.getConstantState() != null && primaryColor != null) {
                             Drawable tinted = icon.getConstantState().newDrawable().mutate();
                             DrawableCompat.setTintList(tinted, primaryColor);
                             XposedHelpers.callMethod(sizeItem, "setStateIcon", tinted);

@@ -28,6 +28,26 @@ public final class GrEffectTransport {
         install(classLoader);
     }
 
+    /** Observe the stock request only; don't insert parameters or call the old native hooks. */
+    public static void installCaptureDiagnostics(ClassLoader loader) {
+        String sdk = "com.oplus.ocs.camera.";
+        Class<?> tag = XposedHelpers.findClass(sdk + "common.util.CameraRequestTag", loader);
+        Field effect = XposedHelpers.findField(tag, "mGrEffectParam");
+        XposedHelpers.findAndHookMethod(sdk + "producer.mode.GRCapMode", loader, "updateCaptureRequestTag",
+            sdk + "metadata.parameter.PreviewParameter$Builder", tag, String.class, new XC_MethodHook() {
+                @Override protected void afterHookedMethod(MethodHookParam param) {
+                    if (!GrState.isGrMode() || param.hasThrowable() || param.args[1] == null) return;
+                    try {
+                        Object value = effect.get(param.args[1]);
+                        byte[] bytes = value == null ? null : (byte[]) XposedHelpers.callMethod(value, "getGrEffectParams");
+                        Log.i(TAG, "GR stock capture effect bytes: " + (bytes == null ? 0 : bytes.length));
+                    } catch (Throwable error) {
+                        Log.e(TAG, "GR stock capture diagnostics", error);
+                    }
+                }
+            });
+    }
+
     static void install(ClassLoader classLoader) {
         Symbols symbols = Symbols.get();
         Method load = symbols.method("Lut3d.load");
