@@ -8,6 +8,7 @@ import local.jiege.hook.common.Ota301;
 import local.jiege.hook.gr.GrEffectTransport;
 import local.jiege.hook.gallery.AddressNavigation;
 import local.jiege.hook.gallery.GallerySortSize;
+import local.jiege.hook.gallery.Ota301RicohFilters;
 import local.jiege.hook.common.Symbols;
 import local.jiege.hook.guard.UnmountedGuard;
 
@@ -28,6 +29,7 @@ public final class ModuleEntry implements IXposedHookLoadPackage, IXposedHookZyg
             AddressNavigation.installGallery(loader);
             Symbols.install("gallery", loader, param.appInfo.sourceDir, param.appInfo.dataDir);
             GallerySortSize.installGallery(loader);
+            Ota301RicohFilters.install(loader);
             return;
         }
         if (!CAMERA.equals(param.packageName)) return;

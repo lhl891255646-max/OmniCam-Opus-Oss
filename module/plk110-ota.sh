@@ -12,6 +12,40 @@ find_mount_tool() {
     [ -x "$BB" ] || BB=/system/bin/toybox
 }
 
+# Append only the packaged Ricoh files to a copy of the stock LUT directory.
+prepare_301_gallery_luts() {
+    live=/odm/etc/camera/meishe_lut
+    merged=$MODDIR/merged/gallery_ricoh_beta3
+    [ -d "$merged" ] && return 0
+    stage=$merged.new
+    rm -rf "$stage"
+    mkdir -p "$stage" && cp -R "$live/." "$stage/" || return 1
+    count=0
+    for lut in "$MODDIR/payload/meishe_lut/"JG_RICOH_*.cube.rgb.bin; do
+        [ -s "$lut" ] || continue
+        target=$stage/${lut##*/}
+        if [ -e "$target" ] || [ -L "$target" ]; then
+            echo "Gallery Ricoh filters skipped: stock LUT collision"
+            return 1
+        fi
+        cp "$lut" "$target" || return 1
+        count=$((count + 1))
+    done
+    [ "$count" -eq 5 ] || return 1
+    chmod 0755 "$stage" || return 1
+    find "$stage" -type f -exec chmod 0644 {} + || return 1
+    find "$stage" -exec /system/bin/toybox chcon u:object_r:vendor_configs_file:s0 {} + || return 1
+    mv "$stage" "$merged"
+}
+
+bind_301_gallery_luts() {
+    src=$MODDIR/merged/gallery_ricoh_beta3
+    dst=/odm/etc/camera/meishe_lut
+    [ -d "$src" ] || return 0
+    [ "$src" -ef "$dst" ] || "$BB" mount --bind "$src" "$dst" || return 1
+    echo "PLK110 .301: stock Meishe LUTs plus five gallery Ricoh LUTs"
+}
+
 prepare_301_files() {
     CFG=$MODDIR/payload/camera_unit_config
     chmod 0644 "$CFG" && /system/bin/toybox chcon u:object_r:vendor_configs_file:s0 "$CFG"

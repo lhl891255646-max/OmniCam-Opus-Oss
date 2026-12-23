@@ -9,11 +9,15 @@ exec > "$MODDIR/ota-service.log" 2>&1
 prepare_301_files || exit 1
 bound=0
 bind_301_files && bound=1
+if prepare_301_gallery_luts; then
+    bind_301_gallery_luts || echo "Gallery Ricoh LUT bind failed"
+fi
 for pid in $(ps -A -o PID,NAME | awk '$2 == "zygote64" || $2 == "zygote" { print $1 }'); do
     if nsenter -t "$pid" -m -- /system/bin/sh -c '
         MODDIR=$1 BB=$2
         . "$MODDIR/plk110-ota.sh"
-        bind_301_files
+        bind_301_files || exit 1
+        bind_301_gallery_luts || echo "Gallery Ricoh LUT bind failed in zygote"
     ' sh "$MODDIR" "$BB"; then
         bound=1
     else

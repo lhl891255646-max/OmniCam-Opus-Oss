@@ -91,8 +91,13 @@ if args.archive:
         assert arc.testzip() is None
         assert not any(name.startswith("system/") for name in names)
         assert {name.split('/')[1] for name in names if name.startswith("payload/")} == {
-            "camera_unit_config", "gr_adjustment_lmt",
+            "camera_unit_config", "gr_adjustment_lmt", "meishe_lut",
         }
+        prefix = "payload/meishe_lut/"
+        expected = {prefix + "JG_RICOH_" + kind + ".cube.rgb.bin"
+                    for kind in ("POSITIVE", "NEGATIVE", "CINEMA_GREEN", "CINEMA_YELLOW", "VIVID")}
+        assert {name for name in names if name.startswith(prefix)} == expected
+        assert all(arc.getinfo(name).file_size == 98480 for name in expected)
         for name in ("post-fs-data.sh", "service.sh"):
             assert (arc.getinfo(name).external_attr >> 16) & 0o111, name
         assert len([name for name in names if name.endswith(".apk")]) == 1
