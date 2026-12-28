@@ -6,6 +6,7 @@ import de.robv.android.xposed.callbacks.XC_LoadPackage;
 import local.jiege.hook.common.Log;
 import local.jiege.hook.common.Ota301;
 import local.jiege.hook.gr.GrEffectTransport;
+import local.jiege.hook.gr.Ota301GrHeadline;
 import local.jiege.hook.gallery.AddressNavigation;
 import local.jiege.hook.gallery.GallerySortSize;
 import local.jiege.hook.gallery.Ota301RicohFilters;
@@ -41,6 +42,7 @@ public final class ModuleEntry implements IXposedHookLoadPackage, IXposedHookZyg
         if (!ready) return;
         Log.guard("OTA301", "GR preview", () -> GrEffectTransport.installOta301(loader));
         if (CAMERA.equals(param.processName)) {
+            Log.guard("OTA301", "GR headline from mode cache", () -> Ota301GrHeadline.install(loader));
             Log.guard("OTA301", "GR stock capture diagnostics", () -> GrEffectTransport.installCaptureDiagnostics(loader));
         }
     }
