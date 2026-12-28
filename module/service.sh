@@ -5,6 +5,14 @@ plk110_301 || exit 0
 find_mount_tool
 exec > "$MODDIR/ota-service.log" 2>&1
 
+# Wait for Android to finish setting up its boot-time mount namespaces and services.
+WAIT=0
+while [ "$(getprop sys.boot_completed)" != 1 ]; do
+    [ "$WAIT" -lt 120 ] || { echo "PLK110 .301: boot completion timed out"; exit 1; }
+    sleep 1
+    WAIT=$((WAIT + 1))
+done
+
 WAIT=0
 while ! CAM_INFO=$(/system/bin/dumpsys package com.oplus.camera 2>/dev/null) ||
       ! printf '%s\n' "$CAM_INFO" | grep -q '^[[:space:]]*versionCode='; do
@@ -20,24 +28,33 @@ fi
 
 # Prepare the additive unit config, then apply it in the existing zygotes.
 prepare_301_files || exit 1
-bound=0
-bind_301_files && bound=1
+bind_301_files || echo "PLK110 .301: bind failed in service namespace"
 if prepare_301_gallery_luts; then
     bind_301_gallery_luts || echo "Gallery Ricoh LUT bind failed"
 fi
-for pid in $(/system/bin/toybox ps -A -o PID,NAME | awk '$2 == "zygote64" || $2 == "zygote" { print $1 }'); do
+zygote64_ready=0
+for target in $(/system/bin/toybox ps -A -o PID,NAME | awk '$2 == "zygote64" || $2 == "zygote" { print $1 ":" $2 }'); do
+    pid=${target%:*}
+    name=${target#*:}
     if /system/bin/toybox nsenter -t "$pid" -m -- /system/bin/sh -c '
         MODDIR=$1 BB=$2
         . "$MODDIR/plk110-ota.sh"
         bind_301_files || exit 1
         bind_301_gallery_luts || echo "Gallery Ricoh LUT bind failed in zygote"
     ' sh "$MODDIR" "$BB"; then
-        bound=1
+        live=$(sha256sum "/proc/$pid/root/odm/etc/camera/config/camera_unit_config" 2>/dev/null)
+        expected=$(sha256sum "$MODDIR/payload/camera_unit_config") || exit 1
+        if [ "${live%% *}" = "${expected%% *}" ]; then
+            echo "PLK110 .301: $name ($pid) GR config verified"
+            [ "$name" != zygote64 ] || zygote64_ready=1
+        else
+            echo "PLK110 .301: $name ($pid) GR config not visible"
+        fi
     else
         echo "PLK110 .301: bind failed in zygote $pid"
     fi
 done
-[ "$bound" -eq 1 ] || exit 1
+[ "$zygote64_ready" -eq 1 ] || { echo "PLK110 .301: 64-bit Camera parent has no verified GR config"; exit 1; }
 
 APP=/data/user/0/com.oplus.camera
 PREF_DIR=$APP/shared_prefs
@@ -80,7 +97,12 @@ printf '%s\n' "GR preview: private OTA LMT tree ready"
 DB=$APP/databases/mode_data.db
 MODE_RESET=$MODDIR/ota301_modes_reset
 if [ ! -f "$MODE_RESET" ] && [ -f "$DB" ]; then
-    am force-stop --user 0 com.oplus.camera || exit 1
+    WAIT=0
+    until /system/bin/am force-stop --user 0 com.oplus.camera; do
+        [ "$WAIT" -lt 15 ] || { echo "PLK110 .301: could not stop Camera for mode cache migration"; exit 1; }
+        sleep 1
+        WAIT=$((WAIT + 1))
+    done
 fi
 
 # Write only our keys, atomically. Do not replace the app's prefs or force its stock HDR policy.
