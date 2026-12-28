@@ -1101,6 +1101,18 @@ internal fun LogScreen(
                 )
             }
         }
+        if (android.os.Build.MODEL == "PLK110") {
+            item(key = "gr_preview_hd_trial") {
+                UiGroup(title = "理光 GR 实验") {
+                    CouiSettingSwitch(
+                        store = store,
+                        key = ModuleSettings.GR_PREVIEW_HD_TRIAL,
+                        title = "高清预览（实验）",
+                        summary = "尝试 1920×1296。切出后重进 GR；黑屏、卡顿或构图异常时关闭。",
+                    )
+                }
+            }
+        }
         item(key = "dumps") {
             UiGroup(
                 title = "底层成片转储",

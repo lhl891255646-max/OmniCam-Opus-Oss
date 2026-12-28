@@ -50,7 +50,9 @@ bind_301_gallery_luts() {
 
 prepare_301_files() {
     CFG=$MODDIR/payload/camera_unit_config
-    chmod 0644 "$CFG" && /system/bin/toybox chcon u:object_r:vendor_configs_file:s0 "$CFG"
+    GR_FEATURES=$MODDIR/payload/plk110-gr-features.protobuf
+    chmod 0644 "$CFG" "$GR_FEATURES" &&
+        /system/bin/toybox chcon u:object_r:vendor_configs_file:s0 "$CFG" "$GR_FEATURES"
 }
 
 bind_301_files() {
@@ -65,5 +67,18 @@ bind_301_files() {
         }
         "$BB" mount --bind "$source_cfg" "$cfg" || return 1
     fi
-    echo "PLK110 .301: unit config mounted; vendor feature, APS, BasicTone and palette stay stock"
+    echo "PLK110 .301: unit config mounted; APS, BasicTone and palette stay stock"
+    feature_dst=/odm/etc/camera/config/camera_unit_feature_config.protobuf
+    feature_src=$MODDIR/payload/plk110-gr-features.protobuf
+    feature_hash=$(sha256sum "$feature_src" 2>/dev/null) || return 1
+    [ "${feature_hash%% *}" = 78ed6aab8e1f1bbb39b9a311c5d234f82d2478d4ec1f0f00f5a2ab334df87cf0 ] || return 1
+    if ! [ "$feature_src" -ef "$feature_dst" ]; then
+        feature_base=$(sha256sum "$feature_dst" 2>/dev/null) || return 1
+        [ "${feature_base%% *}" = 53ff85130d7078d0516f9b3fecc8d1af32eaee4a3814de05c18a28cc3787eb37 ] || {
+            echo "PLK110 .301: unexpected feature table; leaving it alone"
+            return 1
+        }
+        "$BB" mount --bind "$feature_src" "$feature_dst" || return 1
+    fi
+    echo "PLK110 .301: rear GR control features mounted"
 }

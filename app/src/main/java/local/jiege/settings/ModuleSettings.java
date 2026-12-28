@@ -7,6 +7,7 @@ package local.jiege.settings;
 public final class ModuleSettings {
     /** SharedPreferences file name in the module app. */
     public static final String FILE = "module_settings";
+    public static final String GR_PREVIEW_HD_TRIAL = "gr_preview_hd_trial";
 
     /** POP: let POP use photo mode's 25M output size decision in good light. */
     public static final String POP_HIGH_PIXEL = "pop_high_pixel";
@@ -254,6 +255,7 @@ public final class ModuleSettings {
             case VIDEO_FILTER_HIGH_SPEC:
             case VIDEO_BEAUTY_HIGH_SPEC:
             case VIEWFINDER_HDR:
+            case GR_PREVIEW_HD_TRIAL:
             case POP_SDR_STYLE:
             case NATURAL_MODE:
             case DUMP_RAW:

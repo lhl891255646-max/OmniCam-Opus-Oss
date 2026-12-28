@@ -4,6 +4,8 @@ Usage: python tools/offline_tests/ota301.py [module.zip] [--stock path/to/camera
 """
 import argparse
 import hashlib
+from importlib import import_module
+import sys
 from io import BytesIO
 import re
 import json
@@ -19,6 +21,7 @@ def sh(script, *args):
 args = argparse.ArgumentParser()
 args.add_argument("archive", nargs="?")
 args.add_argument("--stock", type=Path)
+args.add_argument("--stock-features", type=Path)
 args = args.parse_args()
 for script in Path("module").glob("*.sh"):
     subprocess.run(["sh", "-n", script], check=True)
@@ -43,6 +46,18 @@ for retired in ("force-stop", "mode_data.db", "override_config_data.xml"):
     assert retired not in service, f"service must not migrate Camera state: {retired}"
 
 payload = Path("module/payload")
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+graft = import_module('plk110-gr-features')
+feature_name = 'plk110-gr-features.protobuf'
+feature_bytes = (payload / feature_name).read_bytes()
+feature_graph = graft.Graph(feature_bytes, 'gr_mode')
+assert set(feature_graph.unit_names()) == graft.UNITS
+assert sum(len(feature_graph.features(name)[1]) for name in graft.UNITS) == 19
+assert hashlib.sha256(feature_bytes).hexdigest() in Path('module/plk110-ota.sh').read_text()
+if args.stock_features:
+    stock_features = args.stock_features.read_bytes()
+    donor_features = (payload / 'camera_unit_feature_config.protobuf').read_bytes()
+    assert feature_bytes == graft.merge(stock_features, donor_features)
 unit = json.loads((payload / "camera_unit_config").read_text())
 guard = Path("app/src/main/java/local/jiege/hook/guard/UnmountedGuard.java").read_text()
 expected, = re.findall(r'GR_CONFIG_SHA256 = "([0-9a-f]{64})";', guard)
@@ -74,8 +89,9 @@ if args.archive:
         assert arc.testzip() is None
         assert not any(name.startswith("system/") for name in names)
         assert {name.split('/')[1] for name in names if name.startswith("payload/")} == {
-            "camera_unit_config", "gr_adjustment_lmt", "meishe_lut",
+            "camera_unit_config", "gr_adjustment_lmt", "meishe_lut", feature_name,
         }
+        assert arc.read("payload/" + feature_name) == feature_bytes
         gr_files = [payload / "camera_unit_config", *(payload / "gr_adjustment_lmt").glob("*Lut*")]
         gr_paths = {"payload/" + p.relative_to(payload).as_posix(): p for p in gr_files}
         assert {name for name in names if name == "payload/camera_unit_config"
@@ -95,7 +111,10 @@ if args.archive:
             assert (arc.getinfo(name).external_attr >> 16) & 0o111, name
         [apk_name] = [name for name in names if name.endswith(".apk")]
         with ZipFile(BytesIO(arc.read(apk_name))) as apk:
-            probe = b"Llocal/jiege/hook/gr/Ota301GrShutterTrace;"
-            assert any(probe in apk.read(name) for name in apk.namelist()
-                       if re.fullmatch(r"classes[0-9]*\.dex", name)), "GR shutter probe missing from APK"
+            missing = {b"Llocal/jiege/hook/gr/Ota301GrShutterTrace;", b"Llocal/jiege/hook/gr/Ota301GrPreview;"}
+            for name in apk.namelist():
+                if re.fullmatch(r"classes[0-9]*\.dex", name):
+                    dex = apk.read(name)
+                    missing = {probe for probe in missing if probe not in dex}
+            assert not missing, missing
 print("OTA .301 firmware gate, no Camera-state migration, GR/POP unit config and optional ZIP/APK checks: OK")

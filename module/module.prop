@@ -1,6 +1,6 @@
 id=ricoh_pop_x9u
 name=OmniCam Opus
-version=Opus 3.4.0 PLK110 beta12
-versionCode=541
+version=Opus 3.4.0 PLK110 beta13
+versionCode=542
 author=local-port
-description=PLK110 .301 diagnostic: observe stock GR shutter, readiness and Camera2 requests; no capture or preview changes from beta11.
+description=PLK110 .301: rear GR control feature port, optional high-resolution preview trial and stock shutter diagnostics.

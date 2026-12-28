@@ -44,7 +44,9 @@ for target in $(/system/bin/toybox ps -A -o PID,NAME | awk '$2 == "zygote64" || 
     ' sh "$MODDIR" "$BB"; then
         live=$(sha256sum "/proc/$pid/root/odm/etc/camera/config/camera_unit_config" 2>/dev/null)
         expected=$(sha256sum "$MODDIR/payload/camera_unit_config") || exit 1
-        if [ "${live%% *}" = "${expected%% *}" ]; then
+        feature_live=$(sha256sum "/proc/$pid/root/odm/etc/camera/config/camera_unit_feature_config.protobuf" 2>/dev/null)
+        feature_expected=$(sha256sum "$MODDIR/payload/plk110-gr-features.protobuf") || exit 1
+        if [ "${live%% *}" = "${expected%% *}" ] && [ "${feature_live%% *}" = "${feature_expected%% *}" ]; then
             echo "PLK110 .301: $name ($pid) GR config verified"
             [ "$name" != zygote64 ] || zygote64_ready=1
         else

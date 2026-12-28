@@ -7,6 +7,7 @@ import local.jiege.hook.common.Log;
 import local.jiege.hook.common.Ota301;
 import local.jiege.hook.gr.GrEffectTransport;
 import local.jiege.hook.gr.Ota301GrHeadline;
+import local.jiege.hook.gr.Ota301GrPreview;
 import local.jiege.hook.gr.Ota301GrShutterTrace;
 import local.jiege.hook.gallery.AddressNavigation;
 import local.jiege.hook.gallery.GallerySortSize;
@@ -46,6 +47,7 @@ public final class ModuleEntry implements IXposedHookLoadPackage, IXposedHookZyg
             Log.guard("OTA301", "GR headline from mode cache", () -> Ota301GrHeadline.install(loader));
             Log.guard("OTA301", "GR stock capture diagnostics", () -> GrEffectTransport.installCaptureDiagnostics(loader));
             Ota301GrShutterTrace.install(loader);
+            Ota301GrPreview.install(loader);
         }
     }
 }
