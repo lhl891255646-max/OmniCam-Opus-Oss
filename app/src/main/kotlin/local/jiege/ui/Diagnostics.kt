@@ -7,7 +7,6 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Process
 import android.os.SystemClock
-import android.system.Os
 import java.io.OutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -78,8 +77,6 @@ internal class InjectionState(
             val checks = ArrayList<Check>()
             val lsposed = MasterFilters.visibleToCamera(context)
             checks += Check("LSPosed", lsposed, if (lsposed) "已激活" else "未激活，请在 LSPosed 勾选相机、相册与系统框架")
-            val mounted = moduleMounted()
-            checks += Check("KSU 模块", mounted, if (mounted) "相机库已挂载" else "未挂载，请确认模块已启用并重启手机")
             val updated = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime }.getOrDefault(0L)
             // A process still running hooks from the previous module APK only needs a restart.
             var stale = 0
@@ -98,8 +95,8 @@ internal class InjectionState(
                         stale++
                         checks += Check("${label}注入", false, "旧版运行中，请重启$label")
                     }
-                    !report.getBoolean(DiagnosticsContract.KEY_FILES_MOUNTED, true) ->
-                        checks += Check("${label}注入", false, "模块文件被卸载。请在 KernelSU 关闭对${label}的“卸载模块”后重启$label")
+                    label == "相机" && !report.getBoolean(DiagnosticsContract.KEY_FILES_MOUNTED, false) ->
+                        checks += Check("${label}注入", false, "GR 配置或 LUT 未就绪，请查看相机进程的诊断日志")
                     else -> {
                         val missing = report.getInt(DiagnosticsContract.KEY_SYMBOLS_MISSING)
                         val errors = report.getInt(DiagnosticsContract.KEY_ERRORS)
@@ -120,22 +117,6 @@ internal class InjectionState(
             return InjectionState(checks, health, shutters, shuttersToday, stale == 2)
         }
 
-        /**
-         * The module's camera libraries are bind-mounted over /odm, so they sit on another device; a VFS
-         * redirector keeps the device, then the files only the module adds decide.
-         */
-        private fun moduleMounted(): Boolean {
-            try {
-                if (Os.stat("/odm/lib64/libAlgoInterface.so").st_dev != Os.stat("/odm/lib64").st_dev) return true
-            } catch (_: Exception) {
-            }
-            return try {
-                Os.stat("/odm/etc/camera/meishe_lut/polaroid_sdr.mslut").st_size > 0L &&
-                    Os.stat("/odm/lib64/libBasicTonePhotoX10.so").st_size > 0L
-            } catch (_: Exception) {
-                false
-            }
-        }
     }
 }
 
