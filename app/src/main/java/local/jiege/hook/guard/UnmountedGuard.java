@@ -14,6 +14,8 @@ import java.io.FileInputStream;
 import java.io.IOException;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.Arrays;
+import java.util.List;
 
 /** Leaves Camera in a stock mode when port assets or a matching POP pipeline are absent. */
 public final class UnmountedGuard {
@@ -59,14 +61,32 @@ public final class UnmountedGuard {
     public static void installCamera(ClassLoader loader, boolean portsReady) {
         Diagnostics.setFilesMounted(portsReady);
         if (!portsReady) Log.i(TAG, "module unit config or GR LUTs not visible; GR / POP disabled");
-        Log.guard(TAG, "stock mode flags for unavailable modes", () -> XposedHelpers.findAndHookMethod(
-            "com.oplus.camera.configure.CameraConfig", loader, "getConfigBooleanValue", String.class, new XC_MethodHook() {
-                @Override protected void beforeHookedMethod(MethodHookParam param) {
-                    String key = (String) param.args[0];
-                    if ("com.oplus.feature.retro.camera.support".equals(key)) {
-                        param.setResult(Boolean.FALSE);
-                    } else if ("com.oplus.gr.mode.support".equals(key)) {
-                        param.setResult(portsReady);
+        XC_MethodHook flags = new XC_MethodHook() {
+            @Override protected void beforeHookedMethod(MethodHookParam param) {
+                String key = (String) param.args[0];
+                if ("com.oplus.feature.retro.camera.support".equals(key)) {
+                    param.setResult(Boolean.FALSE);
+                } else if ("com.oplus.gr.mode.support".equals(key)) {
+                    param.setResult(portsReady);
+                }
+            }
+        };
+        String config = "com.oplus.camera.configure.CameraConfig";
+        Log.guard(TAG, "stock mode flags", () -> XposedHelpers.findAndHookMethod(
+            config, loader, "getConfigBooleanValue", String.class, flags));
+        // The stock .410 mode factory uses this overload instead of the public getter.
+        Log.guard(TAG, "stock mode factory flags", () -> XposedHelpers.findAndHookMethod(
+            config, loader, "d", String.class, boolean.class, boolean.class, flags));
+        if (portsReady) Log.guard(TAG, "fallback GR zoom values", () -> XposedHelpers.findAndHookMethod(
+            config, loader, "u", String.class, new XC_MethodHook() {
+                @Override protected void afterHookedMethod(MethodHookParam param) {
+                    if (param.hasThrowable()) return;
+                    Object result = param.getResult();
+                    if (result != null && (!(result instanceof List) || !((List<?>) result).isEmpty())) return;
+                    if ("com.oplus.available.gr.mode.zoomvalues".equals(param.args[0])) {
+                        param.setResult(Arrays.asList("0.6(14)", "1(23)", "2(47)", "3(70)", "6(139)", "10(230)"));
+                    } else if ("com.oplus.gr.mode.marked.zoomvalues".equals(param.args[0])) {
+                        param.setResult(Arrays.asList("1.2173913(28)", "1.7391304(40)"));
                     }
                 }
             }));

@@ -8,8 +8,6 @@ import re
 import json
 from pathlib import Path
 import subprocess
-from tempfile import TemporaryDirectory
-from xml.etree import ElementTree
 from zipfile import ZipFile
 
 
@@ -39,31 +37,9 @@ for prop in model device sdk build; do
 done
 """)
 
-with TemporaryDirectory() as tmp:
-    prefs = Path(tmp) / "overrides.xml"
-    prefs.write_text('''<map>
-    <string name="com.oplus.feature.retro.camera.support">1</string>
-    <string name="com.oplus.camera.mode.data.db.version">102</string>
-    <string name="com.oplus.camera.capture.hdr.cap.mode.value">common,portrait,professional,night,highPixel,xpan,underWater,telephoto</string>
-    <string name="com.oplus.camera.preview.hdr.cap.mode.value">custom</string>
-    <string name="com.oplus.feature.color.palette.support">1</string>
-    <string name="other.preference">unchanged</string>
-</map>
-''')
-    sh('patch_301_preferences "$1"', prefs)
-    first = prefs.read_bytes()
-    sh('patch_301_preferences "$1"', prefs)
-    assert prefs.read_bytes() == first, "preferences must be idempotent"
-    pairs = [(e.attrib["name"], e.text) for e in ElementTree.fromstring(first)]
-    entries = dict(pairs)
-    assert len(pairs) == len(entries), "duplicate keys"
-    assert entries["com.oplus.feature.retro.camera.support"] == "0"
-    assert entries["com.oplus.gr.mode.support"] == "1"
-    assert "com.oplus.camera.mode.data.db.version" not in entries
-    assert "com.oplus.camera.capture.hdr.cap.mode.value" not in entries
-    assert entries["com.oplus.camera.preview.hdr.cap.mode.value"] == "custom"
-    assert entries["com.oplus.feature.color.palette.support"] == "1"
-    assert entries["other.preference"] == "unchanged"
+service = Path("module/service.sh").read_text()
+for retired in ("force-stop", "mode_data.db", "override_config_data.xml"):
+    assert retired not in service, f"service must not migrate Camera state: {retired}"
 
 payload = Path("module/payload")
 unit = json.loads((payload / "camera_unit_config").read_text())
@@ -117,4 +93,4 @@ if args.archive:
         for name in ("post-fs-data.sh", "service.sh"):
             assert (arc.getinfo(name).external_attr >> 16) & 0o111, name
         assert len([name for name in names if name.endswith(".apk")]) == 1
-print("OTA .301 firmware gate, preferences, GR/POP unit config and optional ZIP checks: OK")
+print("OTA .301 firmware gate, no Camera-state migration, GR/POP unit config and optional ZIP checks: OK")

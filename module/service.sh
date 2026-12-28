@@ -57,8 +57,6 @@ done
 [ "$zygote64_ready" -eq 1 ] || { echo "PLK110 .301: 64-bit Camera parent has no verified GR config"; exit 1; }
 
 APP=/data/user/0/com.oplus.camera
-PREF_DIR=$APP/shared_prefs
-PREF_FILE=$PREF_DIR/override_config_data.xml
 
 WAIT=0
 while [ ! -d "$APP" ] && [ "$WAIT" -lt 60 ]; do
@@ -68,7 +66,7 @@ done
 [ -d "$APP" ] || { echo "camera data dir unavailable"; exit 1; }
 APP_UID=$(awk '$1 == "com.oplus.camera" { print $2; exit }' /data/system/packages.list 2>/dev/null)
 case "$APP_UID" in ''|*[!0-9]*|0) echo "camera UID unavailable"; exit 1 ;; esac
-for dir in "$APP/files" "$APP/files/ricoh_gr" "$PREF_DIR"; do
+for dir in "$APP/files" "$APP/files/ricoh_gr"; do
     if [ ! -d "$dir" ]; then
         mkdir "$dir" && chown "$APP_UID:$APP_UID" "$dir" && chmod 0770 "$dir" || exit 1
     fi
@@ -93,42 +91,3 @@ if [ ! -f "$OUT/.muse-ready" ]; then
 fi
 restorecon -R "$OUT" || exit 1
 printf '%s\n' "GR preview: private OTA LMT tree ready"
-
-DB=$APP/databases/mode_data.db
-MODE_RESET=$MODDIR/ota301_modes_reset
-if [ ! -f "$MODE_RESET" ] && [ -f "$DB" ]; then
-    WAIT=0
-    until /system/bin/am force-stop --user 0 com.oplus.camera; do
-        [ "$WAIT" -lt 15 ] || { echo "PLK110 .301: could not stop Camera for mode cache migration"; exit 1; }
-        sleep 1
-        WAIT=$((WAIT + 1))
-    done
-fi
-
-# Write only our keys, atomically. Do not replace the app's prefs or force its stock HDR policy.
-PREF_TMP=$(mktemp "$PREF_DIR/.omnicam-override.XXXXXX") || exit 1
-trap 'rm -f "$PREF_TMP"' EXIT
-if [ -s "$PREF_FILE" ]; then
-    cat "$PREF_FILE" > "$PREF_TMP" || exit 1
-    sed -i 's#^[[:space:]]*<map[[:space:]]*/>[[:space:]]*$#<map>\n</map>#' "$PREF_TMP" || exit 1
-else
-    printf '%s\n' '<?xml version="1.0" encoding="utf-8" standalone="yes" ?>' '<map>' '</map>' > "$PREF_TMP"
-fi
-patch_301_preferences "$PREF_TMP" || exit 1
-if ! cmp -s "$PREF_TMP" "$PREF_FILE"; then
-    chown "$APP_UID:$APP_UID" "$PREF_TMP" && chmod 0660 "$PREF_TMP" &&
-        restorecon "$PREF_TMP" && mv -f "$PREF_TMP" "$PREF_FILE" || exit 1
-fi
-
-# The existing mode DB can still contain POP. Back up only this generated cache, once.
-if [ ! -f "$MODE_RESET" ]; then
-    if [ -f "$DB" ]; then
-        BACKUP=$(mktemp -d "$APP/databases/.muse-mode-cache.XXXXXX") || exit 1
-        for suffix in -journal -wal -shm ''; do
-            file=$DB$suffix
-            [ ! -e "$file" ] || mv "$file" "$BACKUP/" || exit 1
-        done
-        echo "PLK110 .301: backed up mode cache at $BACKUP"
-    fi
-    touch "$MODE_RESET" || exit 1
-fi

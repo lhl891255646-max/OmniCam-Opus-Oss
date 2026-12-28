@@ -67,27 +67,3 @@ bind_301_files() {
     fi
     echo "PLK110 .301: unit config mounted; vendor feature, APS, BasicTone and palette stay stock"
 }
-
-set_config() {
-    key=$(printf '%s' "$1" | sed 's/\./[.]/g')
-    if grep -Fq "<string name=\"$1\">" "$prefs"; then
-        sed -i "s#<string name=\"$key\">[^<]*</string>#<string name=\"$1\">$2</string>#" "$prefs"
-    else
-        sed -i "/<\/map>/i\\    <string name=\"$1\">$2</string>" "$prefs"
-    fi
-}
-
-patch_301_preferences() {
-    prefs=$1
-    grep -q '</map>' "$1" || return 1
-    # Retire only the exact values written by 1.2.8; other preferences are not ours to clear.
-    sed -i \
-        -e '/^[[:space:]]*<string name="com[.]oplus[.]camera[.]mode[.]data[.]db[.]version">102<\/string>[[:space:]]*$/d' \
-        -e '/^[[:space:]]*<string name="com[.]oplus[.]camera[.]capture[.]hdr[.]cap[.]mode[.]value">common,portrait,professional,night,highPixel,xpan,underWater,telephoto<\/string>[[:space:]]*$/d' \
-        -e '/^[[:space:]]*<string name="com[.]oplus[.]camera[.]preview[.]hdr[.]cap[.]mode[.]value">common,professional,night,highPixel,xpan,underWater,telephoto<\/string>[[:space:]]*$/d' \
-        "$prefs" || return 1
-    set_config com.oplus.gr.mode.support 1 &&
-    set_config com.oplus.available.gr.mode.zoomvalues '0.6(14),1(23),2(47),3(70),6(139),10(230)' &&
-    set_config com.oplus.gr.mode.marked.zoomvalues '1.2173913(28),1.7391304(40)' &&
-    set_config com.oplus.feature.retro.camera.support 0 || return 1
-}

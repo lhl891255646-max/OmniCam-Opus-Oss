@@ -1,6 +1,6 @@
 id=ricoh_pop_x9u
 name=OmniCam Opus
-version=Opus 3.4.0 PLK110 beta10
-versionCode=539
+version=Opus 3.4.0 PLK110 beta11
+versionCode=540
 author=local-port
 description=PLK110 .301 test: stock palette, GR capture diagnostics, gallery map, size sort, Ricoh LUTs; POP disabled.
