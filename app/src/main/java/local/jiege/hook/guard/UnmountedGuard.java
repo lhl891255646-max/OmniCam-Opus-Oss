@@ -63,8 +63,11 @@ public final class UnmountedGuard {
             "com.oplus.camera.configure.CameraConfig", loader, "getConfigBooleanValue", String.class, new XC_MethodHook() {
                 @Override protected void beforeHookedMethod(MethodHookParam param) {
                     String key = (String) param.args[0];
-                    if ("com.oplus.feature.retro.camera.support".equals(key)
-                        || (!portsReady && "com.oplus.gr.mode.support".equals(key))) param.setResult(Boolean.FALSE);
+                    if ("com.oplus.feature.retro.camera.support".equals(key)) {
+                        param.setResult(Boolean.FALSE);
+                    } else if ("com.oplus.gr.mode.support".equals(key)) {
+                        param.setResult(portsReady);
+                    }
                 }
             }));
         Log.guard(TAG, "do not reopen unavailable modes", () -> install(!portsReady));
