@@ -99,6 +99,12 @@ if args.archive:
         assert {name.split('/')[1] for name in names if name.startswith("payload/")} == {
             "camera_unit_config", "gr_adjustment_lmt", "meishe_lut",
         }
+        gr_files = [payload / "camera_unit_config", *(payload / "gr_adjustment_lmt").glob("*Lut*")]
+        gr_paths = {"payload/" + p.relative_to(payload).as_posix(): p for p in gr_files}
+        assert {name for name in names if name == "payload/camera_unit_config"
+                or name.startswith("payload/gr_adjustment_lmt/")} == gr_paths.keys()
+        for name, path in gr_paths.items():
+            assert path.stat().st_size > 0 and arc.read(name) == path.read_bytes(), name
         prefix = "payload/meishe_lut/"
         expected = {prefix + "JG_RICOH_" + kind + ".cube.rgb.bin"
                     for kind in ("POSITIVE", "NEGATIVE", "CINEMA_GREEN", "CINEMA_YELLOW", "VIVID")}

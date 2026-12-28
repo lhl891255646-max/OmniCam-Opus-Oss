@@ -5,15 +5,28 @@ plk110_301 || exit 0
 find_mount_tool
 exec > "$MODDIR/ota-service.log" 2>&1
 
-# Put the additive unit-config overlay in the zygotes before Gallery's setup can take time.
+WAIT=0
+while ! CAM_INFO=$(/system/bin/dumpsys package com.oplus.camera 2>/dev/null) ||
+      ! printf '%s\n' "$CAM_INFO" | grep -q '^[[:space:]]*versionCode='; do
+    [ "$WAIT" -lt 60 ] || { echo "PLK110 .301: Camera package info not ready"; exit 1; }
+    sleep 1
+    WAIT=$((WAIT + 1))
+done
+if ! printf '%s\n' "$CAM_INFO" | grep -q '^[[:space:]]*versionName=7\.006\.410$' ||
+   ! printf '%s\n' "$CAM_INFO" | grep -Eq '^[[:space:]]*versionCode=60000([[:space:]]|$)'; then
+    echo "PLK110 .301: Camera is not 7.006.410 (60000); no GR changes staged"
+    exit 0
+fi
+
+# Prepare the additive unit config, then apply it in the existing zygotes.
 prepare_301_files || exit 1
 bound=0
 bind_301_files && bound=1
 if prepare_301_gallery_luts; then
     bind_301_gallery_luts || echo "Gallery Ricoh LUT bind failed"
 fi
-for pid in $(ps -A -o PID,NAME | awk '$2 == "zygote64" || $2 == "zygote" { print $1 }'); do
-    if nsenter -t "$pid" -m -- /system/bin/sh -c '
+for pid in $(/system/bin/toybox ps -A -o PID,NAME | awk '$2 == "zygote64" || $2 == "zygote" { print $1 }'); do
+    if /system/bin/toybox nsenter -t "$pid" -m -- /system/bin/sh -c '
         MODDIR=$1 BB=$2
         . "$MODDIR/plk110-ota.sh"
         bind_301_files || exit 1
@@ -29,12 +42,6 @@ done
 APP=/data/user/0/com.oplus.camera
 PREF_DIR=$APP/shared_prefs
 PREF_FILE=$PREF_DIR/override_config_data.xml
-CAM_INFO=$(dumpsys package com.oplus.camera)
-if ! printf '%s\n' "$CAM_INFO" | grep -q '^[[:space:]]*versionName=7\.006\.410$' ||
-   ! printf '%s\n' "$CAM_INFO" | grep -Eq '^[[:space:]]*versionCode=60000([[:space:]]|$)'; then
-    echo "PLK110 .301: Camera is not 7.006.410 (60000); no GR changes staged"
-    exit 0
-fi
 
 WAIT=0
 while [ ! -d "$APP" ] && [ "$WAIT" -lt 60 ]; do
