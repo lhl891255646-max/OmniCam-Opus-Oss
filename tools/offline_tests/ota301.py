@@ -4,6 +4,7 @@ Usage: python tools/offline_tests/ota301.py [module.zip] [--stock path/to/camera
 """
 import argparse
 import hashlib
+from io import BytesIO
 import re
 import json
 from pathlib import Path
@@ -92,5 +93,9 @@ if args.archive:
             assert original.stat().st_size == 98480 and arc.read(name) == original.read_bytes(), name
         for name in ("post-fs-data.sh", "service.sh"):
             assert (arc.getinfo(name).external_attr >> 16) & 0o111, name
-        assert len([name for name in names if name.endswith(".apk")]) == 1
-print("OTA .301 firmware gate, no Camera-state migration, GR/POP unit config and optional ZIP checks: OK")
+        [apk_name] = [name for name in names if name.endswith(".apk")]
+        with ZipFile(BytesIO(arc.read(apk_name))) as apk:
+            probe = b"Llocal/jiege/hook/gr/Ota301GrShutterTrace;"
+            assert any(probe in apk.read(name) for name in apk.namelist()
+                       if re.fullmatch(r"classes[0-9]*\.dex", name)), "GR shutter probe missing from APK"
+print("OTA .301 firmware gate, no Camera-state migration, GR/POP unit config and optional ZIP/APK checks: OK")

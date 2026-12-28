@@ -34,13 +34,22 @@
 | 会话 operation mode | `0x8001`（32769） | `0x8009`（32777） |
 
 - **预览**：GR 会话活跃，画面持续出帧；480p 是实际流尺寸，不是 LUT 造成的观感。`UnmountedGuard` 确认 unit 配置匹配、LUT 标记可读；`Ota301GrHeadline` 确认入口加入；`RicohGrPort` 记录 LUT 初始化返回 `0`。这些证据不等于渲染或成片通过。顺 `.410` 的 GR 会话设备选择、stream usecase、支持尺寸和最终 `configureStreams` 参数定位哪里选了 720×480；设备 ID 与 operation mode 同时不同，不能从对照结果直接判定责任。
-- **快门**：用户反馈不可用。GR 已配置多条 `4096×3072` 的 `0x25` RAW10 输出，但采样时均未出帧，最新请求只到预览流；尚未确认是否发出按钮事件、是否被原厂预拍就绪条件拦住，还是 SDK/HAL 没收到静态请求。先看 `ShutterButton` 使能/事件 → `.410` 的 `km.n.Hj` 与原厂预拍条件 → SDK `GRCapMode` → Camera3 静态请求和保存回调。单独出现 `set_pre_capture_trigger ... dlsym failed` 不是定因，也不要强制点亮按钮。
+- **快门**：复现时原厂相机进程记录到触摸及 `CMD_PRE_CAPTURE`，7 路 `4096×3072` RAW10 仍无帧，最新帧用途仍是 `PREVIEW`。预拍不等于真正发出静态请求；`set_pre_capture_trigger ... dlsym failed` 也出现于其他时刻，不能单独定因。不要强制点亮按钮或绕过拍摄就绪门。
 - **前身 Muse**：[同机 `.410` 适配记录](https://github.com/lhl891255646-max/OmniCam-Muse/blob/ci/plk110-symbols/OTA_301_NOTES.md) 可对照生命周期、风格面板和本机原厂成片。旧 `.295` 的 [`72191ad`](https://github.com/lhl891255646-max/OmniCam-Muse/commit/72191adb821863c16e542171474596ce6e0d68b4) 把 `var_camera` 改成 `rear_sat` 是为了防止进 GR 时取景卡死，**不是提高清晰度**。beta11 已能连续取景，不直接移植这个流改动、全量 feature protobuf、APS 或旧 native 库。配置里缺少 GR 专项键只能作为比对线索，不能直接认定是快门故障。
 - **相册独立验收**：地点跳地图、编辑滤镜可见已确认；各款预览、另存和大小排序待验。相册 5 个 `MasterVM.*` 缺失涉及当前未接入的功能，不能认定整套相册不兼容。相机历史符号告警也要按启用功能排查，不能为了移除告警全标可选。
 
+## beta12（541）：先定位快门停止在哪一步
+
+beta12 只加诊断，不改变 beta11 的拍摄行为或预览分辨率。由机主更新后进入后置 GR，等取景稳定，用非私人场景点一次快门并停留几秒，再只读对齐 `GrShutterTrace` 与同一会话的流计数。
+
+- `app.touch`/`app.click`：原厂确实收到事件；`app.click=true` 可能只是把处理留给触摸路径。
+- `app.decision`/`app.ready.*`：区分 APS 无结果、不允许拍照、相机 ID 不匹配，以及基类通过但专业模式门控拦截。`stockCode` 可能是前一检查留下的值，不单独定因。
+- `app.capture`/`app.queue`/`app.dispatch` 与 `sdk.prepare`：区分事件接管、等待对焦或真正到达 SDK。`sendNow=false` 可能是触下拍摄第一阶段，还在等后续提交。
+- `session.submit`/`session.started`/`session.result`/`session.failed`：看是否调用正常会话的 Camera2 拍摄接口、返回序列号或异常、有无元数据回执。再用 RAW10 帧数和 JPEG 验证是否成片；元数据回执不等于有照片。若没有下游日志，要先确认 `probes installed` 和过滤范围。
+
 ## 验证、交付与回退
 
-1. 先保留 beta11 入口和资源门控。在相机停留于后置 GR 时只读采样会话状态；和后置 1× 普通拍照作对照。要由机主按快门复现，再对齐同一进程的事件/日志。预览、快门和 JPEG 分别验收，一次只改一个已定位的环节。
+1. 保留 beta11 入口和资源门控。GR 预览与普通后置 1× 单独对照；按上面的诊断流程复现快门。预览、快门和 JPEG 分别验收，一次只改一个已定位的环节。
 2. 能正常拍摄后，用同镜头、同曝光和同场景对比默认与黑白的实时取景、原始 JPEG。`GR stock capture effect bytes` 有值只说明请求携带参数，不说明滤镜生效。再回归普通拍照、切回原厂大师/移轴及相册滤镜另存。
 3. 功能提交运行 `python3 tools/offline_tests/ota301.py`，CI 再查实际 ZIP，构建通过后自动下载并校验到 `/storage/emulated/0/via/`；仅文档提交不产生新包。正式包与调试包可能签名不同，安装失败先看 `install.log`，不要卸载或清数据。
 4. 本机只读。Root 不授权改任何底层分区、`/data/adb/`、SUSFS 或应用数据；仅在工作区处理已复制的文件，不在工作区外写入或执行自建脚本。`via` 仅放获准交付的构建产物。安装、停用、重启和关机由机主决定、亲自执行。只提交代码与脱敏结论，不提交设备 APK、私人日志、照片、数据库或凭证。代码回退用精确提交，不强推；真机故障保留诊断，由机主决定是否停用模块和 LSPosed 作用域，不清相机数据。
