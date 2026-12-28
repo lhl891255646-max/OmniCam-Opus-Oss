@@ -1,6 +1,11 @@
 # 一加 15 · OmniCam Opus 交接
 
-## 交付基线
+## 当前交接状态
+
+- **最后已真机测试：beta12（541，`963c8ac`）。** 普通拍照正常；后置 GR 复现快门失败、常亮不亮、EV 不可调、点预览无对焦框。具体 EV 是参数栏还是触点旁的调节仍待区分。
+- **最新构建：beta13（542，`a5aa274`），尚未真机测试。** [CI #52285799452](https://github.com/lhl891255646-max/OmniCam-Opus-Oss/actions/runs/52285799452) 已通过；完整归档 SHA-256、KSU ZIP、内外 APK 一致性和 19 条配置回归检查均通过。产物在 `/storage/emulated/0/via/OmniCam-Opus-PLK110-beta13/`。beta13 CI APK 与 beta12 签名不同；如安装被拒，保留 beta12，不卸载、不清数据。
+
+## 历史交付基线（beta11）
 
 - 仓库：`lhl891255646-max/OmniCam-Opus-Oss`；只维护 `ci/plk110-ota301`，不改 `main`、不强推、不向上游提请求。工作区来自归档，本地提交号与远端不同，发布以远端为准。
 - 设备：一加 15 PLK110 / OP60FFL1，`17.0.2.301(CN01)`、Android 17 / API 37；原厂相机 `7.006.410 (60000)`、原厂相册 `17.31.15 (17031015)`。不要套用主线 PMA110 或 Muse 旧 `.295` 的库、符号和全量配置。
@@ -47,6 +52,10 @@ beta12 只加诊断，不改变 beta11 的拍摄行为或预览分辨率。由�
 - `app.capture`/`app.queue`/`app.dispatch` 与 `sdk.prepare`：区分事件接管、等待对焦或真正到达 SDK。`sendNow=false` 可能是触下拍摄第一阶段，还在等后续提交。
 - `session.submit`/`session.started`/`session.result`/`session.failed`：看是否调用正常会话的 Camera2 拍摄接口、返回序列号或异常、有无元数据回执。再用 RAW10 帧数和 JPEG 验证是否成片；元数据回执不等于有照片。若没有下游日志，要先确认 `probes installed` 和过滤范围。
 
+### beta12 真机结论
+
+后置 GR 触摸事件与 `CMD_PRE_CAPTURE` 已到达。重复记录 `app.decision camera=0 result=false apsAllow=true apsCamera=-1`，随后基类/专业模式就绪检查均拒绝，未到 SDK 提交。`0` 是应用侧逻辑 ID，系统会话的设备 ID `2` 是另一层；APS `-1` 是默认/无效值，不能硬填。待对照同机大师模式的 `grmode`/实际 mode@id 查表、native 结果与帧内/缓存选源，尚不清楚无效值起于哪一层。普通拍照正常，GR 常亮不亮是独立的预览控制问题，不由快门拒绝直接解释。
+
 ## 验证、交付与回退
 
 1. 保留 beta11 入口和资源门控。GR 预览与普通后置 1× 单独对照；按上面的诊断流程复现快门。预览、快门和 JPEG 分别验收，一次只改一个已定位的环节。
@@ -56,4 +65,6 @@ beta12 只加诊断，不改变 beta11 的拍摄行为或预览分辨率。由�
 
 ## beta13（542）：后置 GR 控制配置与预览 A/B
 
-移植 19 条 donor 控制配置，其余模式保持原厂。先在默认预览下验常亮、触点 AF 和 EV，再到日志页开启独立高清试验。回退高清只需关开关并重进 GR；不把 `1920×1296` 候选或 APS 拍摄判定当作真机已通过。详情见 [适配记录](PLK110_OTA301.md)。
+- **控制配置**：从仓库供体 `gr_mode` 合并闪光、`focus_exposure`、`capture_params` 共 19 条到本机原厂 V1 表（只加后置与模式公共条目，不加前置），保留已有模式和索引。与本机专业模式 18 条相同；闪光菜单保留 GR 自己的规则。`tools/plk110-gr-features.py` 负责重建；`module/plk110-ota.sh` 只在原厂表摘要匹配时挂载。未整体替换供体表、APS、原生库或预览路由。
+- **高清试验**：供体、本机 unit 表和旧 Muse 均无可直移的高清档。原厂精确 3:2 先选 `720×480`；`1920×1296` 是本机列出的近似 3:2 候选，不代表 `0x8009` 多流组合能跑。`Ota301GrPreview.java` 在限定后置 GR、逻辑 ID 0、原档 720×480、候选存在且没有 Live Photo 专用尺寸时才试档；「日志 → 理光 GR 实验 → 高清预览」默认关闭。`GrPreviewTrial` 记录 app / SDK 尺寸；保持原有快门诊断，不修 APS `-1`。
+- **真机待办**：先确认 APK/模块 542、相机进程可见新 feature 表；高清关闭，后置 1×、AF、Snap Off、ISO/S Auto，分别试常亮、点按框、参数栏 EV 和框旁 EV，并回归普通拍照。再开高清重进 GR，对照实际 YUV 尺寸与持续帧数，看细节、构图、对焦点位和 Photo→GR→Photo；黑屏、卡顿、裁切异常则关高清并重进。若常亮无效，先核对 Camera2 预览请求的 `FLASH_MODE` 和回执，不直接定性为硬件故障。APS 快门、RAW 出流和 JPEG 单独验收。详见 [适配记录](PLK110_OTA301.md)。
