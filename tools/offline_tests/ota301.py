@@ -106,10 +106,14 @@ if args.archive:
         for name, path in gr_paths.items():
             assert path.stat().st_size > 0 and arc.read(name) == path.read_bytes(), name
         prefix = "payload/meishe_lut/"
-        expected = {prefix + "JG_RICOH_" + kind + ".cube.rgb.bin"
-                    for kind in ("POSITIVE", "NEGATIVE", "CINEMA_GREEN", "CINEMA_YELLOW", "VIVID")}
+        catalog = Path("app/src/main/java/local/jiege/hook/gallery/Ota301RicohFilters.java").read_text()
+        filters = re.findall(r'\{"(JG_[A-Z0-9_]+)",', catalog)
+        assert len(filters) == len(set(filters)) == 16
+        expected = {prefix + key + ".cube.rgb.bin" for key in filters}
         assert {name for name in names if name.startswith(prefix)} == expected
-        assert all(arc.getinfo(name).file_size == 98480 for name in expected)
+        for name in expected:
+            original = payload / "meishe_lut" / Path(name).name
+            assert original.stat().st_size == 98480 and arc.read(name) == original.read_bytes(), name
         for name in ("post-fs-data.sh", "service.sh"):
             assert (arc.getinfo(name).external_attr >> 16) & 0o111, name
         assert len([name for name in names if name.endswith(".apk")]) == 1
