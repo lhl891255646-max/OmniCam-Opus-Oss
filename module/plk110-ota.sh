@@ -71,7 +71,7 @@ bind_301_files() {
     feature_dst=/odm/etc/camera/config/camera_unit_feature_config.protobuf
     feature_src=$MODDIR/payload/plk110-gr-features.protobuf
     feature_hash=$(sha256sum "$feature_src" 2>/dev/null) || return 1
-    [ "${feature_hash%% *}" = 1831380ff67e8f4c32b58b7deccf0c1019f861eef81211af81aca9b3f386ca7d ] || return 1
+    [ "${feature_hash%% *}" = 63693a24c515662a08d9fe7464cd5912c9202c2e3a15ac9311be6efb93c4ebd7 ] || return 1
     if ! [ "$feature_src" -ef "$feature_dst" ]; then
         feature_base=$(sha256sum "$feature_dst" 2>/dev/null) || return 1
         [ "${feature_base%% *}" = 53ff85130d7078d0516f9b3fecc8d1af32eaee4a3814de05c18a28cc3787eb37 ] || {

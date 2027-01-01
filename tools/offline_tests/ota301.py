@@ -57,6 +57,17 @@ filter_rows = [(unit, feature_graph.pool[graft.parse(row.value)[1].value])
                for unit in feature_graph.unit_names() for row in feature_graph.features(unit)[1]
                if feature_graph.name(row.value) == graft.FILTER]
 assert sorted(filter_rows) == [(u, 'feature_filter_index') for u in sorted(graft.FILTER_UNITS)]
+exposure_rows = []
+for unit_name in feature_graph.unit_names():
+    for row in feature_graph.features(unit_name)[1]:
+        fields = graft.parse(row.value)
+        name = feature_graph.name(row.value)
+        if name in {feature for feature, _ in graft.EXPOSURE_ROWS}:
+            values = {field.number: feature_graph.pool[field.value] for field in fields if field.wire_type == 0}
+            exposure_rows.append((unit_name, name, values[2], values[3], values[4]))
+assert sorted(exposure_rows) == sorted(
+    ('common', feature, pref, '[on,off]', 'off') for feature, pref in graft.EXPOSURE_ROWS
+)
 assert hashlib.sha256(feature_bytes).hexdigest() in Path('module/plk110-ota.sh').read_text()
 if args.stock_features:
     stock_features = args.stock_features.read_bytes()

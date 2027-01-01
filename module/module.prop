@@ -1,6 +1,6 @@
 id=ricoh_pop_x9u
 name=OmniCam Opus
-version=Opus 3.4.0 PLK110 beta16
-versionCode=545
+version=Opus 3.4.0 PLK110 beta17
+versionCode=546
 author=local-port
 description=PLK110 .301: rear GR filter feature and read-only auto exposure diagnostics.
