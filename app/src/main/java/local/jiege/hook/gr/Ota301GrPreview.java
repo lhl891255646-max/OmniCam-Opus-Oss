@@ -11,8 +11,8 @@ import local.jiege.settings.ModuleSettings;
 /** .410 rear GR only. The stock 0x8009 stream combination has not been validated at the larger size. */
 public final class Ota301GrPreview {
     private static final String TAG = "GrPreviewTrial";
-    private static final Size LOW = new Size(720, 480);
-    private static final Size HIGH = new Size(1920, 1296);
+    private static final Size STOCK_4_3 = new Size(1600, 1200);
+    private static final Size HIGH = new Size(1920, 1440);
 
     private Ota301GrPreview() {}
 
@@ -29,7 +29,7 @@ public final class Ota301GrPreview {
                     boolean enabled = Settings.get(ModuleSettings.GR_PREVIEW_HD_TRIAL);
                     String reason;
                     if (!enabled) reason = "switch-off";
-                    else if (!LOW.equals(stock)) reason = "stock-size-not-low";
+                    else if (!STOCK_4_3.equals(stock)) reason = "outside-4x3-trial";
                     else if (!Integer.valueOf(0).equals(camera)) reason = "other-logical-camera";
                     else if (p.args[0] == null) reason = "no-stream-info";
                     else if (XposedHelpers.callMethod(p.thisObject, "Q2") != null) reason = "special-size-path";

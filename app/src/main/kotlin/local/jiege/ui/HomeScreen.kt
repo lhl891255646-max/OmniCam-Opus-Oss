@@ -272,7 +272,7 @@ internal fun HomeScreen(
                         store = store,
                         key = ModuleSettings.GR_PREVIEW_HD_TRIAL,
                         title = "高清预览（实验）",
-                        summary = "尝试 1920×1296。退出再进入 GR；黑屏、卡顿或构图异常时关闭。",
+                        summary = "后置 GR 的 4:3 取景尝试 1920×1440。退出再进入 GR；黑屏或卡顿时关闭。",
                     )
                 }
             }
