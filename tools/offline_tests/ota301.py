@@ -111,7 +111,8 @@ if args.archive:
             assert (arc.getinfo(name).external_attr >> 16) & 0o111, name
         [apk_name] = [name for name in names if name.endswith(".apk")]
         with ZipFile(BytesIO(arc.read(apk_name))) as apk:
-            missing = {b"Llocal/jiege/hook/gr/Ota301GrShutterTrace;", b"Llocal/jiege/hook/gr/Ota301GrPreview;"}
+            missing = {b"Llocal/jiege/hook/gr/Ota301GrShutterTrace;", b"Llocal/jiege/hook/gr/Ota301GrPreview;",
+                       b"Llocal/jiege/hook/gr/Ota301GrStylePanel;"}
             for name in apk.namelist():
                 if re.fullmatch(r"classes[0-9]*\.dex", name):
                     dex = apk.read(name)

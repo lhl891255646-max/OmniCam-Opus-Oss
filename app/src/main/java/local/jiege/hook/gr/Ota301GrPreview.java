@@ -26,16 +26,23 @@ public final class Ota301GrPreview {
                         || !"gr".equals(XposedHelpers.getObjectField(p.thisObject, "T0"))
                         || Boolean.TRUE.equals(XposedHelpers.callMethod(p.thisObject, "isFrontCamera"))) return;
                     Object camera = XposedHelpers.callMethod(p.thisObject, "getCameraId");
-                    Log.i(TAG, "app stock=" + stock + " camera=" + camera);
-                    if (!LOW.equals(stock) || !Integer.valueOf(0).equals(camera) || p.args[0] == null
-                        || !Settings.get(ModuleSettings.GR_PREVIEW_HD_TRIAL)
-                        || XposedHelpers.callMethod(p.thisObject, "Q2") != null) return;
-                    Object sizes = XposedHelpers.callMethod(p.args[0], "H", false);
-                    if (sizes instanceof List<?> supported && supported.contains(HIGH)) {
-                        // Candidate-list support is not proof of a valid multi-stream combination.
-                        p.setResult(HIGH);
-                        Log.i(TAG, "app trial=" + HIGH + " camera=" + camera);
+                    boolean enabled = Settings.get(ModuleSettings.GR_PREVIEW_HD_TRIAL);
+                    String reason;
+                    if (!enabled) reason = "switch-off";
+                    else if (!LOW.equals(stock)) reason = "stock-size-not-low";
+                    else if (!Integer.valueOf(0).equals(camera)) reason = "other-logical-camera";
+                    else if (p.args[0] == null) reason = "no-stream-info";
+                    else if (XposedHelpers.callMethod(p.thisObject, "Q2") != null) reason = "special-size-path";
+                    else {
+                        Object sizes = XposedHelpers.callMethod(p.args[0], "H", false);
+                        if (sizes instanceof List<?> supported && supported.contains(HIGH)) {
+                            // Candidate-list support is not proof of a valid multi-stream combination.
+                            p.setResult(HIGH);
+                            reason = "candidate-selected";
+                        } else reason = "candidate-unavailable";
                     }
+                    Log.i(TAG, "app stock=" + stock + " selected=" + p.getResult() + " camera=" + camera
+                        + " hd=" + enabled + " reason=" + reason);
                 }
             });
         });

@@ -203,6 +203,7 @@ internal fun HomeScreen(
 ) {
     val context = LocalContext.current
     val state = rememberInjectionState()
+    val store = remember(context) { SettingsStore(context) }
     val moduleVersion = rememberVersionName(context.packageName)
     val cameraVersion = rememberVersionName(CAMERA_PACKAGE)
     val galleryVersion = rememberVersionName(DiagnosticsContract.GALLERY_PACKAGE)
@@ -262,6 +263,18 @@ internal fun HomeScreen(
                     summary = "系统日志、诊断包导出与帧转储",
                     onClick = onOpenLog,
                 )
+            }
+        }
+        if (Build.MODEL == "PLK110" || Build.DEVICE.equals("OP60FFL1", ignoreCase = true)) {
+            item(key = "gr_preview_hd_trial") {
+                UiGroup(title = "后置理光 GR 预览", modifier = cardModifier) {
+                    CouiSettingSwitch(
+                        store = store,
+                        key = ModuleSettings.GR_PREVIEW_HD_TRIAL,
+                        title = "高清预览（实验）",
+                        summary = "尝试 1920×1296。退出再进入 GR；黑屏、卡顿或构图异常时关闭。",
+                    )
+                }
             }
         }
         item(key = "verification") {
@@ -1099,18 +1112,6 @@ internal fun LogScreen(
                     enabled = !busy && !exporting,
                     onClick = { exportLauncher.launch(LogExport.fileName()) },
                 )
-            }
-        }
-        if (android.os.Build.MODEL == "PLK110") {
-            item(key = "gr_preview_hd_trial") {
-                UiGroup(title = "理光 GR 实验") {
-                    CouiSettingSwitch(
-                        store = store,
-                        key = ModuleSettings.GR_PREVIEW_HD_TRIAL,
-                        title = "高清预览（实验）",
-                        summary = "尝试 1920×1296。切出后重进 GR；黑屏、卡顿或构图异常时关闭。",
-                    )
-                }
             }
         }
         item(key = "dumps") {
