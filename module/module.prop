@@ -1,6 +1,6 @@
 id=ricoh_pop_x9u
 name=OmniCam Opus
-version=Opus 3.4.0 PLK110 beta15
-versionCode=544
+version=Opus 3.4.0 PLK110 beta16
+versionCode=545
 author=local-port
-description=PLK110 .301: rear GR 1920x1440 4:3 preview trial; independent session and stock shutter path unchanged.
+description=PLK110 .301: rear GR filter feature and read-only auto exposure diagnostics.

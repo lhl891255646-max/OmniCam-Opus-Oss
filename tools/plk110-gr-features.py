@@ -9,6 +9,9 @@ from feature_graph import Field, Graph, encode, parse
 
 BASE = '53ff85130d7078d0516f9b3fecc8d1af32eaee4a3814de05c18a28cc3787eb37'
 UNITS = {'common', 'rear_main', 'rear_wide', 'rear_tele', 'rear_ultra_tele', 'rear_sat'}
+FILTER = "com.oplus.camera.feature.filter"
+FILTER_UNITS = {"common", "rear_sat"}
+FEATURE_COUNT = 21
 FEATURES = {'com.oplus.preview.flash.mode', 'com.oplus.camera.feature.focus_exposure',
             'com.oplus.camera.feature.capture_params'}
 
@@ -41,12 +44,14 @@ def merge(stock, donor):
             continue
         unit = parse(item.value)
         _, features = gr.features(name)
-        selected = [f for f in features if gr.name(f.value) in FEATURES]
+        selected = [f for f in features if gr.name(f.value) in FEATURES
+                    or (name in FILTER_UNITS and gr.name(f.value) == FILTER
+                        and gr.pool[parse(f.value)[1].value] == "feature_filter_index")]
         if selected:
             count += len(selected)
             unit[1] = Field(2, 2, encode(selected))
             units.append(Field(item.number, 2, remap(encode(unit))))
-    assert count == 19 and len(units) == len(UNITS)
+    assert count == FEATURE_COUNT and len(units) == len(UNITS)
     entry = encode([gr.entry[0], Field(2, 2, encode(units))])
     top = base.top.copy()
     top[base.cpos] = Field(2, 2, encode(base.config + [Field(1, 2, entry)]))

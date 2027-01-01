@@ -52,7 +52,11 @@ feature_name = 'plk110-gr-features.protobuf'
 feature_bytes = (payload / feature_name).read_bytes()
 feature_graph = graft.Graph(feature_bytes, 'gr_mode')
 assert set(feature_graph.unit_names()) == graft.UNITS
-assert sum(len(feature_graph.features(name)[1]) for name in graft.UNITS) == 19
+assert sum(len(feature_graph.features(name)[1]) for name in graft.UNITS) == graft.FEATURE_COUNT
+filter_rows = [(unit, feature_graph.pool[graft.parse(row.value)[1].value])
+               for unit in feature_graph.unit_names() for row in feature_graph.features(unit)[1]
+               if feature_graph.name(row.value) == graft.FILTER]
+assert sorted(filter_rows) == [(u, 'feature_filter_index') for u in sorted(graft.FILTER_UNITS)]
 assert hashlib.sha256(feature_bytes).hexdigest() in Path('module/plk110-ota.sh').read_text()
 if args.stock_features:
     stock_features = args.stock_features.read_bytes()
@@ -112,7 +116,8 @@ if args.archive:
         [apk_name] = [name for name in names if name.endswith(".apk")]
         with ZipFile(BytesIO(arc.read(apk_name))) as apk:
             missing = {b"Llocal/jiege/hook/gr/Ota301GrShutterTrace;", b"Llocal/jiege/hook/gr/Ota301GrPreview;",
-                       b"Llocal/jiege/hook/gr/Ota301GrStylePanel;"}
+                       b"Llocal/jiege/hook/gr/Ota301GrStylePanel;",
+                       b"Llocal/jiege/hook/gr/Ota301ExposureTrace;"}
             for name in apk.namelist():
                 if re.fullmatch(r"classes[0-9]*\.dex", name):
                     dex = apk.read(name)
