@@ -2,11 +2,32 @@
 
 ## 当前交接状态
 
-- **最新真机版：beta16（545，`aeb9f8e`）。** [CI #53110395643](https://github.com/lhl891255646-max/OmniCam-Opus-Oss/actions/runs/53110395643) 已通过，交付 ZIP、KSU 模块及内外 APK 一致性已核验。刷入文件位于 `/storage/emulated/0/via/OmniCam-Opus-PLK110-beta16/OmniCam-Opus-PLK110-beta16-KSU.zip`；不要刷外层交付 ZIP。若 APK 被签名校验拒绝，先看 `install.log`，不卸载、不清数据。
-- **滤镜已通过：** 补后置 GR 的 `feature_filter_index` 后，机主确认取景滤镜正常。闪光灯、对焦框和 EV 控件在 beta13 已通过。GR 快门仍不能成片，JPEG 和高光过曝均无验收结论。
-- **取景与曝光：** 普通拍照和后置 GR 均实测 `1920×1440` YUV、1×、EV 0、AE 未锁且收敛、AF 报合焦；实际回执分别为 **ISO 1843 / 19.997 ms** 与 **ISO 4641 / 5.163 ms**。普通拍照 AE 为自动闪光模式，GR 为普通 AE。机主反馈原厂大师取景正常，GR 的观感更像噪点多而不是尺寸不足；**高 ISO/短曝光是验证线索，不是已证实的根因**。大师没有同场景元数据，最终纹理尺寸也未测。
-- **优先下一步：** 闪光全关，同一静态高细节目标、同照明及距离，对照普通拍照、大师 Auto、GR Auto 的 ISO、曝光时间和 AE 帧率范围（beta16 探针只覆盖普通拍照和 GR）。再做 GR Auto 与低 ISO＋较长快门、亮度相近的 A/B。若低 ISO 能恢复细节，追 GR 的 AE 选档；否则对照实际物理镜头、预览帧和纹理。暂不继续升分辨率、复用普通拍照会话或改动原厂大师。
-- **供体配置与挂载：** 未移植的 ISO/快门条目是默认关闭的手动开关，没有证据表明它们改变 Auto 上限；供体 `grmode@0` APS 预览条目与供体大师相同，不代表本机缺项。不要整套覆盖 APS/ISP/BasicTone。当前包自带绑定脚本，不依赖元模块。详见[适配记录](PLK110_OTA301.md)。
+- **维护主线：** `OmniCam-Opus-Oss` 的 `ci/plk110-ota301`。Muse 仅作实现对照；先核对固件、相机版本、实际挂载和启用的钩子，修正落在 OSS，不改 `main`。
+- **最新真机基线：beta17（546，`35aa69b`）。** [CI #53113967131](https://github.com/lhl891255646-max/OmniCam-Opus-Oss/actions/runs/53113967131) 通过；KSU ZIP 完整性、内外 APK 一致性及 GR feature 表离线重建已核验。不要刷外层交付 ZIP；遇到安装签名不符先看 `install.log`，不卸载、不清数据。
+- **已验证：** 后置 GR 能进入；闪光、对焦框和 EV 控件通过；beta16 取景滤镜通过。4:3 高清试档可持续输出 `1920×1440` YUV，但未确认画质改善。beta17 仅补默认 `off` 的手动 ISO／快门开关，不改变 Auto 测光目标。
+- **仍待解决：** beta17 用户反馈 GR 快门仍无成片，强光下预览偏亮、偏饱和。没有对应的新快门／曝光日志，不能把 beta12 的触发原因直接认作 beta17 已复现，也无法判断 JPEG 是否过曝。
+
+## 接手顺序：先快门，再分离测光与渲染
+
+### 1. GR 快门：在静态请求提交前查预览决策
+
+- beta12 真机记录 `camera=0 result=false apsAllow=true apsCamera=-1`；触摸和 `CMD_PRE_CAPTURE` 已到达，但原厂 `.410` 的 `BaseMode.k8()` 未通过，静态拍摄请求未提交。`apsAllow=true` 在禁止字段缺失时也可能出现，不代表 APS 已返回完整决定。应用期望 ID `0`、APS 后置配置索引 `@0` 和 Camera2 设备 ID `2` 是不同口径。
+- APK／SDK 字节码确认：`APSClient.fillDecisionResult` 只在返回 `previewdecision_cameraid` 时赋值，缺失可保留默认 `-1`；`ConsumerImpl` 优先使用帧内决策，仅在它为空时使用缓存，部分仅 HAL 元数据的回调没有 APS 决策；`PreviewResultHelper` 再转发到应用的 `PREVIEW_RESULT_CAMERA_ID`。因此当前探针只能证明应用端拿到无效 ID，不能确定是 APS 未产出、选源问题，还是转发缺失。
+- **优先只读验证：** 用当前 OSS 在后置 1×、4:3、AF、关闭 Snap／闪光／Live Photo 的条件下复现一次，记录 `GrShutterTrace`。扩展诊断时按同一会话和帧身份对齐：实际 `mode@id` 查表、APS 原始决策是否带 ID、帧内与缓存分别是什么、最终应用读到什么；拿同机能拍的大师和机主确认能拍的 Muse 版本作对照。不要拼接不同会话的结果，不硬填 ID，不绕过检查。通过标准是静态请求提交、实际生成 JPEG，不是有预拍或回调。
+
+### 2. GR 取景偏亮：不是 README 的大师色彩“基准模式”
+
+- README 讲的是大师渲染的亮度偏移，不是传感器测光目标；已核对 beta17 实际 APK 入口，未注册 `MasterColor`，该设置不参与后置 GR 曝光。
+- beta16 同目标回执：普通拍照 **ISO 1843／19.997 ms**（`ON_AUTO_FLASH`），GR **ISO 4641／5.163 ms**（`ON`）；两边 EV 0、AE 未锁且收敛。GR 为高 ISO、短曝光，`ISO×时间` 比值约 0.65，只是粗略代理，不是屏幕亮度或高光削顶证据。现有探针不覆盖大师或完整 AE 帧率信息。
+- **下一轮对照：** 固定场景、物理镜头、构图和照明，三种模式都关闪光，记录普通拍照／大师 Auto／GR Auto 的 AE 模式、EV、测光区域、实际 ISO／快门和帧率范围。SDK 可按相机类型、会话模式与尺寸选 AE 帧率范围，同尺寸不保证同策略。再固定 ISO、快门、白平衡，比对 GR STD 的原厂与供体预览 LUT；此前 36 个对应表中有 32 个内容不同，但尚未证明差异方向。先确定是测光选档还是渲染，再改对应一层，不先加全局负 EV。
+
+### 3. Muse 对照与移植边界
+
+- [Muse 1.2.9 `fd66aaf`](https://github.com/lhl891255646-max/OmniCam-Muse/blob/fd66aaf/OTA_301_NOTES.md) 与 OSS beta17 的 `.301` unit 配置逐字节相同，两边保留原厂 APS、ISP 和 BasicTone；Muse 文档未确认 `.301` GR 实拍。优先比对实际 4:3、模式切换及闪光／Live Photo 状态，不把旧 `.295` 的 `rear_sat` 防卡改动当作曝光或快门修复。
+- SDK 把 `gr_mode` 映射为 APS `grmode`。供体后置 `grmode@0` 与 `master@0` 的拍摄／预览条目相同，但供体没有挂载，不能证明实机 `.301` 缺条目。Muse 1.2.8 的 `gr.effect.params` 补传在静态组包阶段，不解决上游就绪检查。
+- **拍完点缩略图闪退单独验收。** `.410` 的模糊过渡有裁剪返回空位图的风险，但 Muse 的 `SeamlessBlurGuard` 针对的是已知前置 POP 症状，不是已证实的 GR 修复。等 GR 能保存 JPEG 后，如点图闪退，先看首次崩溃的进程与栈，再决定要查相机过渡还是相册；不先移植整套钩子。
+
+详见 [适配记录](PLK110_OTA301.md) 与 [验收清单](PLK110_FULL_PORT.md)。本次只更新文档，不改代码或发布新包。
 
 ## 历史交付基线（beta11）
 
